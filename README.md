@@ -21,7 +21,10 @@ Pour un nouveau serveur Discord, un administrateur peut [inviter le bot public](
 1. Dans **Paramètres de l’overlay**, clique sur **Créer un extrait YouTube** et colle un lien. Les liens courts, les Shorts et les liens déjà horodatés sont acceptés.
 2. Déplace-toi dans la vidéo et clique sur **Début ici**, puis **Fin ici**. Tu peux aussi déplacer les repères jaunes, saisir les temps au clavier ou sélectionner une durée de 5, 10, 15 ou 30 secondes.
 3. Clique sur **Lire l’extrait** pour vérifier le résultat. Tu peux le rejouer ou modifier la sélection autant de fois que tu veux.
-4. Clique sur **Copier le lien**. Dans le salon du bot, choisis `/msg` ou `/cmsg`, colle le résultat dans **lien**, puis indique la durée affichée dans **temps**. Valide dans Discord.
+4. Clique sur **Copier /msg** pour l’envoi normal ou **Copier /cmsg** pour l’envoi discret. La commande contient déjà le lien et la durée.
+5. Fais **Ctrl+V** dans le salon du bot. Si Discord propose deux commandes `/msg`, choisis celle de **LiveChat** avec **Tab** ou en cliquant dessus. Vérifie que **lien** et **temps** sont remplis, puis appuie sur **Entrée**.
+
+Si la commande reste en texte brut, efface-la avant l’envoi. Sélectionne la commande de LiveChat dans Discord, puis utilise **Lien seul** et **Temps** pour copier séparément les deux valeurs.
 
 | Début | Fin | Valeur de `temps` dans Discord |
 |---|---|---|
@@ -32,7 +35,7 @@ Pour un nouveau serveur Discord, un administrateur peut [inviter le bot public](
 
 ## À savoir
 
-- L’aperçu reste privé. Le bot public accepte l’envoi via les commandes Discord. L’éditeur prépare les deux champs à copier.
+- L’aperçu reste privé. Seule la validation dans Discord envoie la commande au bot public.
 - La durée par défaut s’applique si tu omets `temps`. La limite définie par les administrateurs peut raccourcir un passage. La commande `/stop` interrompt la lecture.
 - Le [lecteur YouTube](https://developers.google.com/youtube/player_parameters#start) peut démarrer près de l’image clé la plus proche. Les directs en cours et les vidéos qui refusent la lecture intégrée ne conviennent pas aux découpages précis.
 - Dans OBS, utilise l’adresse locale affichée dans Clips. Pour revenir à la version classique, quitte Clips et relance ton raccourci habituel.

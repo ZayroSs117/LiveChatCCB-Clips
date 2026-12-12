@@ -66,3 +66,10 @@ export function makeClip(video, start, end, duration) {
   const url = 'https://www.youtube.com/' + path + 't=' + start + 's&end=' + end;
   return { url, seconds: end - start };
 }
+
+// Discord can ask which /msg to use before parsing these name:value options.
+// Always use the clean URL and relative duration returned by makeClip.
+export function discordCommand(clip, command = '/msg') {
+  if (!clip || (command !== '/msg' && command !== '/cmsg')) return null;
+  return command + ' lien:' + clip.url + ' temps:' + clip.seconds;
+}

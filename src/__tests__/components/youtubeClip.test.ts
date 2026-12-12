@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseTime, formatTime, parseYouTubeUrl, makeClip } from '../../components/client/youtubeClip.js';
+import { parseTime, formatTime, parseYouTubeUrl, makeClip, discordCommand } from '../../components/client/youtubeClip.js';
 
 const id = 'M7lc1UVf-VE';
 const base = 'https://www.youtube.com/watch?v=' + id;
@@ -36,6 +36,23 @@ describe('YouTube timeline and Discord fields', () => {
     const video = parseYouTubeUrl('https://youtube.com/shorts/' + id);
     const clip = makeClip(video, 0, 10, 10);
     expect(parseYouTubeUrl(clip!.url)).toEqual({ id, isShort: true, start: 0, end: 10 });
+  });
+
+  it('copies the French slash command on one line with both fields, without share parameters', () => {
+    const video = parseYouTubeUrl('https://youtu.be/' + id + '?si=discard&t=14s');
+    const clip = makeClip(video, 14, 19, 255);
+    expect(discordCommand(clip)).toBe('/msg lien:' + base + '&t=14s&end=19 temps:5');
+    expect(discordCommand(clip, '/cmsg')).toBe('/cmsg lien:' + base + '&t=14s&end=19 temps:5');
+  });
+
+  it('copies the current range after edits and rejects unavailable commands or selections', () => {
+    const video = parseYouTubeUrl('https://www.youtube.com/shorts/' + id);
+    expect(discordCommand(makeClip(video, 0, 15, 60))).toBe(
+      '/msg lien:https://www.youtube.com/shorts/' + id + '?t=0s&end=15 temps:15',
+    );
+    expect(discordCommand(makeClip(video, 5, 6, 60))).toMatch(/\?t=5s&end=6 temps:1$/);
+    expect(discordCommand(makeClip(video, 10, 4, 60))).toBeNull();
+    expect(discordCommand(makeClip(video, 0, 15, 60), '/stop')).toBeNull();
   });
 
   it('limits the duration, not the position in long videos', () => {

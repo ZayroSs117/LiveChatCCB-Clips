@@ -89,12 +89,15 @@ label { font-weight: 600; }
 .primary:enabled:hover { filter: brightness(1.06); }
 .share { justify-content: space-between; padding: 17px 20px; margin-top: 16px; gap: 12px; }
 .shareText p { margin-top: 5px; color: #b6bac6; font-size: 13px; }
-code { font: 600 13px 'Consolas', monospace; color: #bdcaff; }
-.shareButtons { gap: 8px; }
+kbd { font: 600 12px 'Segoe UI', sans-serif; color: #e2e6f4; }
+.shareButtons, .singleFields { display: flex; align-items: center; gap: 8px; }
+.shareButtons > button { padding: 0 14px; }
 #copy { background: #5263df; color: white; }
-#copyTime { font-size: 13px; color: #c3c6d1; }
-#copyTime b { color: white; font-size: 16px; }
-#copyTime svg { width: 15px; height: 15px; }
+#copyHidden { color: #d3dbff; background: #31364b; }
+.singleFields { margin-left: 4px; padding-left: 12px; border-left: 1px solid #444753; }
+.singleFields button { background: transparent; padding: 0 5px; font-size: 13px; color: #c3c6d1; }
+.singleFields button:hover:enabled { color: white; background: #30323b; }
+#copyTime b { color: white; font-size: 14px; }
 footer, #notice { text-align: center; font-size: 12px; margin-top: 12px; color: var(--faint); }
 #notice { color: #83e9b5; font-size: 14px; }
 #notice:empty { display: none; }
@@ -107,7 +110,12 @@ footer, #notice { text-align: center; font-size: 12px; margin-top: 12px; color: 
   .panel { gap: 9px; padding: 14px; }
   #timelineHint { display: none; }
   .share { margin-top: 12px; padding: 12px 14px; }
-  .shareButtons button { padding: 0 12px; }
+  .shareButtons > button { padding: 0 10px; }
+}
+@media (max-width: 860px) {
+  .shareButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .singleFields { grid-column: span 2; justify-content: center; margin: 0; padding: 0; border: 0; }
+  .singleFields button { height: 26px; }
 }
 @media (max-width: 705px) {
   .workspace { grid-template-columns: 1fr; }

@@ -12,7 +12,7 @@ Application Windows compacte pour afficher le livechat en overlay par-dessus un 
 - réglage de volume des médias
 - connexion automatique à la salle du serveur Discord au lancement
 - persistance des réglages dans `%APPDATA%`
-- éditeur d’extraits YouTube avec aperçu privé et copie des champs Discord
+- éditeur d’extraits YouTube avec aperçu privé et copie de la commande Discord `/msg` ou `/cmsg` avec le lien et la durée
 
 ## Démarrage en développement
 

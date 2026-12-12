@@ -90,11 +90,15 @@
     <section class="share" aria-labelledby="shareTitle">
       <div class="shareText">
         <h2 id="shareTitle">Envoi dans Discord</h2>
-        <p id="instruction">Choisis <code>/msg</code> ou <code>/cmsg</code>, puis remplis les champs <b>lien</b> et <b>temps</b>.</p>
+        <p id="instruction"><kbd>Ctrl+V</kbd> dans le salon. Si Discord propose deux <b>/msg</b>, choisis <b>LiveChat</b> avec <kbd>Tab</kbd>. Vérifie les champs avant <kbd>Entrée</kbd>.</p>
       </div>
       <div class="shareButtons">
-        <button id="copy" disabled><svg><use href="#copyIcon"/></svg><span>Copier le lien</span></button>
-        <button id="copyTime" title="Copier la valeur du champ temps" disabled>temps <b id="seconds">—</b><svg><use href="#copyIcon"/></svg></button>
+        <button id="copy" title="Copier la commande /msg avec le lien et la durée" disabled><svg aria-hidden="true"><use href="#copyIcon"/></svg>Copier /msg</button>
+        <button id="copyHidden" title="Copier la commande discrète /cmsg avec le lien et la durée" disabled><svg aria-hidden="true"><use href="#copyIcon"/></svg>Copier /cmsg</button>
+        <div class="singleFields" role="group" aria-label="Copier un champ séparément">
+          <button id="copyLink" title="Copier uniquement le lien horodaté" disabled>Lien seul</button>
+          <button id="copyTime" title="Copier uniquement la durée en secondes" disabled>Temps <b id="seconds">—</b></button>
+        </div>
       </div>
     </section>
     <div id="notice" role="status" aria-live="polite"></div>

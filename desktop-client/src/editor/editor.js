@@ -1,4 +1,4 @@
-import { parseYouTubeUrl, formatTime, parseTime, makeClip, MAX_CLIP_SECONDS } from './youtubeClip.js';
+import { parseYouTubeUrl, formatTime, parseTime, makeClip, discordCommand, MAX_CLIP_SECONDS } from './youtubeClip.js';
 import { loadYouTubeApi } from './youtubePlayback.js';
 
 const $ = (id) => document.getElementById(id);
@@ -62,7 +62,7 @@ function render() {
   $('preview').disabled = !ready || !clip;
   $('preview').querySelector('span').textContent = previewing ? 'Arrêter l’aperçu' : 'Lire l’extrait';
   $('preview').querySelector('use').setAttribute('href', previewing ? '#pause' : '#play');
-  $('copy').disabled = $('copyTime').disabled = !clip || failed;
+  for (const id of ['copy', 'copyHidden', 'copyLink', 'copyTime']) $(id).disabled = !clip || failed;
   $('seconds').textContent = clip?.seconds ?? '—';
   $('badge').textContent = clip ? clip.seconds + ' s' : '—';
   for (const button of presets) {
@@ -351,12 +351,18 @@ async function copy(which) {
   stopPreview();
   if (ready) player.pauseVideo();
   clearNotice();
-  const value = which === 'url' ? clip.url : String(clip.seconds);
+  const command = discordCommand(clip, which);
+  const value = command ?? (which === 'url' ? clip.url : String(clip.seconds));
   try {
     await navigator.clipboard.writeText(value);
-    $('notice').textContent = which === 'url'
-      ? 'Lien copié. Dans Discord, colle-le dans « lien », puis mets ' + clip.seconds + ' dans « temps ».'
-      : 'Durée copiée. Colle ' + clip.seconds + ' dans le champ « temps » de Discord.';
+    if (command) {
+      const next = which === '/msg' ? 'Ctrl+V, puis Tab si Discord propose plusieurs commandes.' : 'Ctrl+V puis Entrée pour l’envoi discret.';
+      $('notice').textContent = which + ' copié avec le lien et la durée (' + clip.seconds + ' s). ' + next;
+    } else {
+      $('notice').textContent = which === 'url'
+        ? 'Lien seul copié. Colle-le dans le champ « lien » de Discord.'
+        : 'Durée copiée. Colle ' + clip.seconds + ' dans le champ « temps » de Discord.';
+    }
     noticeTimer = setTimeout(clearNotice, 10000);
   } catch {
     $('fallback').hidden = false;
@@ -365,6 +371,8 @@ async function copy(which) {
     $('notice').textContent = 'Appuie sur Ctrl+C pour copier la valeur sélectionnée.';
   }
 }
-$('copy').onclick = () => copy('url');
+$('copy').onclick = () => copy('/msg');
+$('copyHidden').onclick = () => copy('/cmsg');
+$('copyLink').onclick = () => copy('url');
 $('copyTime').onclick = () => copy('time');
 reset();
