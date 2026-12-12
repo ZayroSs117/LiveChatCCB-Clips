@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "author": "qlaffont",
-  "license": "ISC",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "@commitlint/cli": "18.6.1",
     "@commitlint/config-conventional": "18.6.2",

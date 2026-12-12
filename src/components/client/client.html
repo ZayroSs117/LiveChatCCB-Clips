@@ -5,10 +5,9 @@
     <title>LiveChatCCB</title>
     <!-- Same version as the server, and no dependency on an external CDN being reachable. -->
     <script src="./socket.io.min.js"></script>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script async src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="./vidstack.theme.css" />
     <link rel="stylesheet" href="./vidstack.video.css" />
-    <script src="./vidstack.js" type="module"></script>
     <style>
       :root {
         color-scheme: dark;
@@ -192,6 +191,12 @@
         justify-content: center;
       }
 
+      #message-block #message-iframe-wrapper.is-short {
+        width: auto;
+        aspect-ratio: 9 / 16;
+        min-width: 200px;
+      }
+
       #message-block #message-iframe {
         width: 100%;
         height: 100%;
@@ -236,8 +241,9 @@
     </div>
 
     <script type="module">
-      import { VidstackPlayer, VidstackPlayerLayout } from './vidstack.js';
       import { clampVolume, buildPlayerOptions, setInitialPlayerVolume, applyPlayerVolume, volumeFromUrlParams } from './playerVolume.js';
+      import { parseYouTubeUrl } from './youtubeClip.js';
+      import { playYouTubeClip } from './youtubePlayback.js';
 
       const overlayStage = document.getElementById('overlay-stage');
       const overlayShell = document.getElementById('overlay-shell');
@@ -257,9 +263,11 @@
       // Volume control — stores current level so new players inherit it.
       // Electron overlay sets it via __setVolume; OBS/browser uses the ?volume= URL param.
       var currentVolume = volumeFromUrlParams(globalThis.location.search);
+      let activeYouTube = null;
 
       globalThis.__setVolume = function(vol) {
         currentVolume = clampVolume(vol);
+        activeYouTube?.setVolume(currentVolume);
         // Only update plain <audio> elements (overlay); Vidstack <video> is controlled via player.volume below
         document.querySelectorAll('audio').forEach(function(el) {
           el.volume = currentVolume;
@@ -286,6 +294,8 @@
       }
 
       function clearDisplay() {
+        activeYouTube?.destroy();
+        activeYouTube = null;
         var el = document.getElementById('message-block');
         var ab = document.getElementById('author-block');
         var mt = document.getElementById('message-text');
@@ -298,7 +308,7 @@
       }
 
       function hideOverlay() {
-        clearDisplay();
+        stopPlayback();
         if (overlayStage) overlayStage.style.opacity = '0';
       }
 
@@ -436,20 +446,6 @@
         return null;
       }
 
-      function extractYouTubeId(url) {
-        try {
-          var parsed = new URL(url);
-          if (parsed.hostname === 'youtu.be') return parsed.pathname.slice(1).split('/')[0];
-          if (parsed.hostname.includes('youtube.com')) {
-            var v = parsed.searchParams.get('v');
-            if (v) return v;
-            var m = /\/(?:shorts|embed|live)\/([^/?&]+)/.exec(parsed.pathname);
-            if (m) return m[1];
-          }
-        } catch {}
-        return null;
-      }
-
       function generateIframe(originalUrl, contentType) {
         var embedUrl = extractEmbedUrl(originalUrl, contentType);
         if (!embedUrl) return null;
@@ -469,6 +465,7 @@
         if (mediaIsShort) wrapper.classList.add('is-short');
 
         setTimeout(() => {
+          if (!wrapper.isConnected) return;
           if (muteVideo) {
             // When an audio overlay is active, bypass VidstackPlayer entirely:
             // Vidstack re-applies its own muted/volume state on can-play. A native
@@ -497,6 +494,9 @@
             wrapper.appendChild(video);
           } else {
             (async () => {
+              // Keep the socket and the YouTube timeline usable if a Vidstack CDN is down.
+              const { VidstackPlayer, VidstackPlayerLayout } = await import('./vidstack.js');
+              if (!wrapper.isConnected) return;
               setInitialPlayerVolume(wrapper, currentVolume);
               await VidstackPlayer.create({
                 ...buildPlayerOptions({ src, layout: new VidstackPlayerLayout({}) }),
@@ -553,7 +553,10 @@
                 },
                 { once: true },
               );
-            })();
+            })().catch((err) => {
+              console.warn('[VidstackPlayer] Cannot initialise player:', err);
+              onDone();
+            });
           }
         }, 100);
 
@@ -589,26 +592,40 @@
       var syncSampleCount = 0;
       var syncSampleTotal = 0;
 
-      function displayContent(data, onDone) {
+      function displayContent(data, duration, onDone) {
         var element = document.getElementById('message-block');
-
-        element.replaceChildren();
         emptyState.style.display = 'none';
 
-        // Stop any previous background audio before starting the new item
-        var prevAudio = document.getElementById('message-audio');
-        if (prevAudio) { prevAudio.pause(); prevAudio.remove(); }
-
+        const youtube = data.mediaContentType === 'video/youtube' && parseYouTubeUrl(data.url);
+        const isClip = youtube && (youtube.start > 0 || youtube.end !== null);
+        let audioEl;
         if (data.audioUrl) {
-          var audioEl = document.createElement('audio');
+          audioEl = document.createElement('audio');
           audioEl.id = 'message-audio';
           audioEl.src = data.audioUrl;
           audioEl.style.display = 'none';
-          audioEl.autoplay = true;
           audioEl.volume = currentVolume;
           audioEl.muted = currentVolume === 0;
           document.body.appendChild(audioEl);
-          audioEl.play().catch(function() {});
+          if (!isClip) audioEl.play().catch(function() {});
+        }
+
+        if (isClip) {
+          const container = document.createElement('div');
+          container.id = 'message-iframe-wrapper';
+          if (youtube.isShort || data.mediaIsShort) container.classList.add('is-short');
+          element.appendChild(container);
+          activeYouTube = playYouTubeClip(container, youtube, {
+            volume: currentVolume,
+            duration,
+            muteVideo: !!audioEl,
+            onStart: () => audioEl?.play().catch(() => {}),
+            onBlocked: () => {
+              if (disappearBtn && !isDesktop) disappearBtn.style.display = 'block';
+            },
+            onDone,
+          });
+          return;
         }
 
         if (data.mediaContentType) {
@@ -623,14 +640,14 @@
             // YouTube + separate audio track: plain <video> can't play YouTube URLs,
             // and Vidstack must be bypassed (it re-applies its own muted state on can-play).
             // Use a muted YouTube iframe instead — duration timeout handles onDone.
-            var ytId = extractYouTubeId(data.url);
-            if (ytId) {
+            if (youtube) {
               var ytWrapper = document.createElement('div');
               ytWrapper.id = 'message-iframe-wrapper';
+              if (youtube.isShort || data.mediaIsShort) ytWrapper.classList.add('is-short');
               var ytIframe = document.createElement('iframe');
               ytIframe.id = 'message-iframe';
               ytIframe.allow = 'autoplay; encrypted-media';
-              ytIframe.src = 'https://www.youtube.com/embed/' + ytId + '?autoplay=1&mute=1&cc_load_policy=0';
+              ytIframe.src = 'https://www.youtube.com/embed/' + youtube.id + '?autoplay=1&mute=1&cc_load_policy=0';
               ytWrapper.appendChild(ytIframe);
               element.appendChild(ytWrapper);
             }
@@ -669,12 +686,7 @@
         var myToken = finishToken;
         if (displayTimeout) { clearTimeout(displayTimeout); displayTimeout = null; }
 
-        var elementMessage = document.getElementById('message-block');
-        var elementBlock = document.getElementById('author-block');
-        var elementText = document.getElementById('message-text');
-        elementMessage.replaceChildren();
-        elementBlock.style.display = 'none';
-        elementText.style.display = 'none';
+        clearDisplay();
 
         if (message.author || message.authorImage) {
           displayAuthor(message.author, message.authorImage);
@@ -693,10 +705,10 @@
 
         function done() { onContentDone(myToken); }
 
-        displayContent(data, done);
+        displayContent(data, message.duration, done);
 
-        // Duration timeout — fires if video ends early or content has no ended event (images)
-        if (message.duration) {
+        // The clip player counts from the first PLAYING event, after YouTube has loaded.
+        if (!activeYouTube && message.duration && myToken === finishToken && isPlaying) {
           displayTimeout = setTimeout(done, message.duration * 1000 + 100);
         }
 

@@ -1,11 +1,12 @@
 {
   "name": "livechat-ccb-desktop",
-  "version": "1.3.6",
+  "version": "1.3.6-clips.1",
   "private": false,
-  "description": "Desktop overlay client for LiveChat CCB",
+  "description": "LiveChatCCB Clips — extraits YouTube pour l’overlay Discord",
+  "license": "SEE LICENSE IN dist/LICENSE-LiveChatCCB.txt",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Jeremie-pires/livechat-overlay.git"
+    "url": "git+https://github.com/ZayroSs117/LiveChatCCB-Clips.git"
   },
   "author": "jere",
   "main": "dist/main.js",
@@ -14,13 +15,13 @@
     "build": "npm run build:renderer && npm run build:main",
     "build:main": "node scripts/build-main.mjs",
     "build:renderer": "node scripts/copy-renderer.mjs",
-    "dist": "npm run build && electron-builder --win nsis",
+    "dist": "npm run build && electron-builder --win portable --x64 --publish never",
     "pack": "npm run build && electron-builder --dir",
-    "release": "npm run build && electron-builder --win nsis --publish always"
+    "check": "tsc --noEmit"
   },
   "build": {
-    "appId": "fr.livechat.ccb.desktop",
-    "productName": "LiveChatCCB Desktop",
+    "appId": "fr.livechat.ccb.clips",
+    "productName": "LiveChatCCB Clips",
     "asar": true,
     "directories": {
       "output": "release"
@@ -39,28 +40,17 @@
     "win": {
       "target": [
         {
-          "target": "nsis",
+          "target": "portable",
           "arch": [
             "x64"
           ]
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "LiveChatCCB-Desktop-Setup-${version}.exe"
+      "artifactName": "LiveChatCCB-Clips.exe"
     },
-    "nsis": {
-      "oneClick": true,
-      "perMachine": false,
-      "runAfterFinish": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "LiveChatCCB Desktop",
-      "include": "build/installer.nsh"
-    },
-    "publish": {
-      "provider": "github",
-      "releaseType": "release"
-    }
+    "portable": { "unpackDirName": false },
+    "publish": null
   },
   "dependencies": {},
   "devDependencies": {

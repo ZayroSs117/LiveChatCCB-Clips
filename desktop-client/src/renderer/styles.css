@@ -198,6 +198,14 @@ input, select { font-family: inherit; outline: none; }
 
 #tabStatus   { padding: 0; overflow: hidden; height: 100%; }
 #tabSettings { padding: 20px 10px; }
+.clip-launch {
+  display: flex; align-items: center; gap: 12px; padding: 13px 17px;
+  color: var(--text); background: var(--surface); border-radius: 14px;
+  border: 1px solid #363636; font-size: 15px; font-weight: 650;
+}
+.clip-launch svg:last-child { margin-left: auto; color: var(--muted); }
+.clip-launch:hover { background: #272727; border-color: var(--accent); }
+.clip-credit { color: #b6b6b6; font-size: 12px; line-height: 1.5; }
 
 .status-scroll {
   flex: 1;

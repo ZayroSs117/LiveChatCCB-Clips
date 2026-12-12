@@ -1,4 +1,5 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer } from 'node:http';
+import { serveBundledAsset } from './bundled-assets';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as socketIoClient, type Socket as ClientSocket } from 'socket.io-client';
 import { log } from './logger';
@@ -19,29 +20,6 @@ function isPortAvailable(port: number): Promise<boolean> {
     tester.once('listening', () => tester.close(() => resolve(true)));
     tester.listen(port, '127.0.0.1');
   });
-}
-
-async function proxyAsset(req: IncomingMessage, res: ServerResponse, remoteBase: string): Promise<void> {
-  try {
-    const reqUrl = new URL(req.url ?? '/', 'http://localhost');
-    if (!reqUrl.pathname.startsWith('/client')) {
-      res.writeHead(404);
-      res.end();
-      return;
-    }
-    const targetUrl = new URL(remoteBase);
-    targetUrl.pathname = reqUrl.pathname;
-    targetUrl.search = reqUrl.search;
-    const upstream = await fetch(targetUrl);
-    const ct = upstream.headers.get('content-type');
-    if (ct) res.setHeader('Content-Type', ct);
-    res.writeHead(upstream.status);
-    const buf = await upstream.arrayBuffer();
-    res.end(Buffer.from(buf));
-  } catch {
-    res.writeHead(502);
-    res.end();
-  }
 }
 
 export function getLocalServerOrigin(): string {
@@ -120,7 +98,14 @@ export async function startLocalServer(
     if (!origin || origin === 'null' || /^http:\/\/localhost(:\d+)?$/.test(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin || '*');
     }
-    await proxyAsset(req, res, remoteBase);
+    const path = req.url?.split('?')[0] ?? '';
+    if (path === '/client' || path === '/client/') {
+      await serveBundledAsset(res, 'overlay', 'client.html');
+    } else if (path.startsWith('/client/')) {
+      await serveBundledAsset(res, 'overlay', path.slice('/client/'.length));
+    } else {
+      res.writeHead(404).end();
+    }
   });
 
   const io = new SocketIOServer(server, {
@@ -244,6 +229,10 @@ export async function startLocalServer(
 
   remote.on('connect_error', (err: Error) => {
     failedAttempts += 1;
+    if (failedAttempts === 1) {
+      lastServerStatus = offlineStatus(lastServerStatus);
+      io.emit('server:status', lastServerStatus);
+    }
     if (err.message !== lastConnectError) {
       log.warn(`backend connect_error: ${err.message}`);
       lastConnectError = err.message;

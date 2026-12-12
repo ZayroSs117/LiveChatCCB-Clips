@@ -1,219 +1,48 @@
-# LiveChat CCB Desktop
+# LiveChatCCB Clips
 
-Envoie du contenu (vidéos, images, audio, texte) sur ton écran en direct depuis Discord, affiché en overlay dans une fenêtre non clicable qui n'interfere pas avec ton écran.
+Choisis le passage d’une vidéo YouTube à afficher sur l’écran de tes amis. Tu peux regarder l’extrait en privé et ajuster les repères à la seconde avant de valider l’envoi dans Discord.
 
-> Basé sur le travail original de [Quentin Laffont] [repo d'origine](https://github.com/qlaffont/LiveChatCaCaBox)
+**[⬇ Télécharger LiveChatCCB Clips pour Windows 64 bits](https://github.com/ZayroSs117/LiveChatCCB-Clips/releases/latest/download/LiveChatCCB-Clips.exe)** · [Toutes les versions](https://github.com/ZayroSs117/LiveChatCCB-Clips/releases)
 
----
+Application portable non officielle, sans installation. Le fichier `LiveChatCCB-Clips.exe` n’est pas signé. Son empreinte SHA-256 est indiquée sur la page de la version.
 
-## Comment ça marche
+> **Pour regarder ensemble**, chaque personne qui reçoit les extraits doit lancer Clips. La version classique risque de démarrer la vidéo à zéro. Vous gardez le bot public LiveChatCCB.
 
-Un bot Discord écoute les commandes sur ton serveur. Quand tu envoies un contenu, l'app desktop Windows permet d'afficher cet overlay directement par-dessus ton jeu, sans capturer la souris.
+## Démarrer
 
-Ce code source est public pour garantir sa sécurité, son intégrité et partager son utilisation pour des forks potentiels. Pour tout fork ou réutilisation, n'hésitez pas à me crediter dessus.
+1. Si LiveChatCCB est ouvert, fais un clic droit sur son icône près de l’horloge Windows, puis choisis **Quitter**.
+2. Lance **LiveChatCCB-Clips.exe**. Clips reprend les réglages existants du même profil Windows et enregistre ses changements dans un fichier séparé.
+3. Vérifie la connexion dans **Paramètres de l’overlay**. Si les champs sont vides, renseigne l’onglet **Serveur** avec les informations personnelles fournies par `/client`, puis active l’overlay. Garde ton token pour toi.
 
----
+Pour un nouveau serveur Discord, un administrateur peut [inviter le bot public](https://www.livechatccb.online/) et choisir le salon avec `/setup`. Chaque membre utilise ensuite son propre `/client`. Cette commande renouvelle le token de la personne qui l’exécute.
 
-## Utilisation
+## Préparer puis envoyer un extrait
 
-### 1. Inviter le bot
+1. Dans **Paramètres de l’overlay**, clique sur **Créer un extrait YouTube** et colle un lien. Les liens courts, les Shorts et les liens déjà horodatés sont acceptés.
+2. Déplace-toi dans la vidéo et clique sur **Début ici**, puis **Fin ici**. Tu peux aussi déplacer les repères jaunes, saisir les temps au clavier ou sélectionner une durée de 5, 10, 15 ou 30 secondes.
+3. Clique sur **Lire l’extrait** pour vérifier le résultat. Tu peux le rejouer ou modifier la sélection autant de fois que tu veux.
+4. Clique sur **Copier le lien**. Dans le salon du bot, choisis `/msg` ou `/cmsg`, colle le résultat dans **lien**, puis indique la durée affichée dans **temps**. Valide dans Discord.
 
-[👉 Inviter le bot sur ton serveur Discord](https://www.livechatccb.online/)
-
-### 2. Configurer le canal
-
-Sur ton serveur, dans le canal où tu veux que le bot écoute les commandes, tape :
-
-```
-/setup #ton-canal
-```
-
-Seul un **administrateur** du serveur peut faire cette commande.
-
-### 3. Récupérer l'URL et ton token
-
-```
-/client
-```
-
-Le bot te répond en privé (message éphémère) avec :
-- **L'URL du backend** à coller dans l'app
-- **L'ID de ta Guild Discord**
-- **Ton token client** — un identifiant unique qui permet à l'app d'apparaître dans la liste des clients connectés
-
-> Le token est régénéré à chaque `/client`. Si tu en génères un nouveau, mets à jour l'app.
-
-### 4. App desktop (overlay Windows)
-
-L'app desktop affiche le livechat directement par-dessus ton jeu en borderless, sans passer par OBS.
-
-[⬇️ Télécharger LiveChatCCB Desktop](https://github.com/Jeremie-pires/livechat-overlay/releases/latest)
-
-Si une popup Windows s'ouvre, il faut faire **Informations complémentaires** et **Exécuter quand même**.
-
-Dans l'onglet **Serveur** de l'app :
-- **URL du backend** : l'URL fournie par `/client`
-- **ID de la Guild Discord** : l'ID fourni par `/client`
-- **Token client** : le token fourni par `/client` — colle-le dans ce champ pour apparaître dans la liste des connectés. Il est chiffré localement par Windows avant d'être sauvegardé.
-
-### A propos du bot hébergé
-
-Le bot est hébergé par mes soins pour en faire profiter le plus de monde possible, des bugs peuvent se produire, si c'est le cas n'hésitez pas à me contacter.
-L'objectif est d'en faire un projet communautaire qui évolue, je prends en compte les requêtes et idées de tous.
-
-### Commandes disponibles
-
-| Commande | Description |
-|---|---|
-| `/dispo` | Vérifie si le bot répond |
-| `/client` | Donne l'URL, l'ID de la guild et ton token client (éphémère) |
-| `/setup` | Setup le channel dans lequel le bot va écouter |
-| `/msg` | Envoie un contenu sur le livechat (lien, image, texte) — voir options détaillées ci-dessous |
-| `/cmsg` | Même chose, mais discret (pas de confirmation visible) |
-| `/dire` | Fait lire un texte par une voix de synthèse |
-| `/cdire` | Même chose, mais discret |
-| `/stop` | Interrompt le contenu en cours |
-| `/config-defaut` | Défini le temps par défaut d'un média |
-| `/config-max` | Défini le temps maximum d'un média |
-| `/help` | Liste toutes les commandes |
-| `/info` | Donne des infos sur le bot et son créateur |
-
-### Options de `/msg` (et `/cmsg`)
-
-| Option | Obligatoire | Description |
+| Début | Fin | Valeur de `temps` dans Discord |
 |---|---|---|
-| `lien` | — | URL d'un contenu à afficher (vidéo, image, page web) |
-| `média` | — | Pièce jointe Discord (image ou vidéo uploadée directement) |
-| `texte` | — | Texte à afficher à l'écran |
-| `temps` | — | Durée d'affichage en secondes, ou `full` pour la durée réelle de la vidéo |
-| `audio` | — | Lien audio à jouer en overlay par-dessus le contenu visuel |
+| 01:12 | 01:27 | `15` |
+| 03:40 | 03:45 | `5` |
 
-Au moins un de `lien`, `média`, `texte` ou `audio` est requis.
+![Éditeur d’extraits YouTube avec repères de début et de fin, boutons de durée et aperçu privé](docs/apercu-clips.png)
 
-#### Option `audio` — filtre audio
+## À savoir
 
-Le paramètre `audio` permet de jouer un son en overlay par-dessus le contenu affiché. La vidéo ou l'image reste visible, mais seul l'audio fourni est audible (la piste son de la vidéo est coupée).
+- L’aperçu reste privé. Le bot public accepte l’envoi via les commandes Discord. L’éditeur prépare les deux champs à copier.
+- La durée par défaut s’applique si tu omets `temps`. La limite définie par les administrateurs peut raccourcir un passage. La commande `/stop` interrompt la lecture.
+- Le [lecteur YouTube](https://developers.google.com/youtube/player_parameters#start) peut démarrer près de l’image clé la plus proche. Les directs en cours et les vidéos qui refusent la lecture intégrée ne conviennent pas aux découpages précis.
+- Dans OBS, utilise l’adresse locale affichée dans Clips. Pour revenir à la version classique, quitte Clips et relance ton raccourci habituel.
+- Les mises à jour de Clips se téléchargent sur [la page des versions](https://github.com/ZayroSs117/LiveChatCCB-Clips/releases). Cette édition ne remplace ni l’installation classique ni son raccourci.
 
-**Sources acceptées :**
-- **YouTube** — lien direct vers une vidéo YouTube (ex : `https://www.youtube.com/watch?v=...`). L'audio est extrait via yt-dlp.
-- **Lien audio direct** — URL pointant vers un fichier audio (`.mp3`, `.wav`, `.ogg`, `.flac`, etc.).
+## Code et crédits
 
-**Exemples d'utilisation :**
+- [Compiler le client Windows](desktop-client/README.md)
+- [Commandes et guide d’auto-hébergement du projet d’origine](https://github.com/Jeremie-pires/livechat-overlay/blob/4fd25dc50e7361a4979df2f10a32b68469058154/README.md)
 
-```
-# Afficher une vidéo en sourdine avec un son YouTube par-dessus
-/msg lien: https://exemple.com/video.mp4  audio: https://www.youtube.com/watch?v=xxxxx
+Adaptation par [ZayroSs117](https://github.com/ZayroSs117) de [Jeremie-pires/livechat-overlay](https://github.com/Jeremie-pires/livechat-overlay), révision `4fd25dc`. Projet original **[LiveChat CCB par Jerezouz](https://github.com/Jerezouz/LiveChatCaCaBox)**, basé sur le travail de [Quentin Laffont](https://github.com/qlaffont/LiveChatCaCaBox). Les auteurs du projet d’origine restent responsables du bot public.
 
-# Afficher une image avec un fond sonore MP3
-/msg lien: https://exemple.com/image.jpg  audio: https://cdn.exemple.com/son.mp3
-
-# Jouer uniquement un audio (sans contenu visuel)
-/msg audio: https://www.youtube.com/watch?v=xxxxx
-```
-
-> La durée d'affichage est automatiquement calée sur la durée de l'audio si aucun `temps` n'est précisé et que le contenu visuel n'a pas de durée propre.
-
----
-
-## Auto-hébergement et développement
-
-Cette section s'adresse aux personnes qui veulent faire tourner leur propre instance (bot Discord séparé, backend perso).
-
-### Prérequis
-
-- [Docker](https://www.docker.com/get-started/) (recommandé)
-- Ou [Node 20](https://nodejs.org/en) + [pnpm](https://pnpm.io/fr/installation) + [ffmpeg](https://ffmpeg.org/)
-
-### Créer son bot Discord
-
-1. Créer une application sur [discord.com/developers](https://discord.com/developers/applications?new_application=true)
-2. Définir un nom (ce sera le nom affiché du bot)
-3. Copier l'**Application ID** → `DISCORD_CLIENT_ID`
-4. Dans la sidebar : **Bot** → **Reset Token** → copier le token → `DISCORD_TOKEN`
-5. Activer le bot en mode public si tu veux que d'autres serveurs puissent l'inviter
-6. Au démarrage, le backend affiche dans les logs le lien d'invitation
-
-### Lancer avec Docker
-
-Le projet inclut un `docker-compose.yml` prêt à l'emploi avec le backend CCB et un service [Cobalt](https://github.com/imputnet/cobalt) pour l'extraction vidéo TikTok/Twitter.
-
-```bash
-cp .env.example .env
-# Remplir le .env avec tes valeurs
-docker compose up -d --build
-```
-
-Le service Cobalt démarre automatiquement sur le port 9000. Si tu n'as pas besoin de l'extraction vidéo TikTok/Twitter, tu peux omettre les variables `COBALT_*` — l'app se rabattra sur l'affichage iframe.
-
-### Variables d'environnement
-
-| Variable | Obligatoire | Description |
-|---|---|---|
-| `API_URL` | ✅ | URL publique du backend (ex: `https://livechat.ton-domaine.fr`) |
-| `DISCORD_TOKEN` | ✅ | Token du bot Discord |
-| `DISCORD_CLIENT_ID` | ✅ | ID de l'application Discord |
-| `DISCORD_CLIENT_SECRET` | ✅ | Secret OAuth2 de l'application Discord (pour le dashboard) |
-| `DISCORD_OWNER_ID` | ✅ | Ton ID Discord — permet d'utiliser `/announce`, le dashboard et les DMs de crash |
-| `DATABASE_URL` | ✅ | URL SQLite (ex: `file:/data/sqlite.db`) |
-| `APP_ENV` | — | `production` / `staging` / `development` (défaut: `development`) |
-| `DEFAULT_DURATION` | — | Durée d'affichage par défaut en secondes (défaut: `5`) |
-| `HIDE_COMMANDS_DISABLED` | — | Désactiver `/cmsg` et `/cdire` (`true`/`false`, défaut: `false`) |
-| `COBALT_API_URL` | — | URL interne du service Cobalt (ex: `http://cobalt:9000` en Docker). Laisser vide pour désactiver. |
-| `COBALT_PUBLIC_URL` | — | URL publique de Cobalt accessible depuis le navigateur (identique à `COBALT_API_URL` si le port est exposé) |
-| `YTDLP_COOKIES` | — | Chemin vers le fichier `cookies.txt` (format Netscape) pour yt-dlp. Monté depuis `./cobalt-cookies/` en Docker. |
-| `YTDLP_PATH` | — | Chemin vers l'exécutable `yt-dlp` (défaut: `yt-dlp`) |
-| `FFPROBE_PATH` | — | Chemin vers `ffprobe` (défaut: `ffprobe`) |
-
-### Extraction vidéo TikTok et Twitter/X
-
-Par défaut, les liens TikTok et Twitter/X s'affichent en iframe. Pour extraire le flux vidéo directement (meilleure qualité, contrôle de durée, proxy Range-aware), deux mécanismes sont disponibles.
-
-#### Twitter/X — Cobalt
-
-Le service [Cobalt](https://github.com/imputnet/cobalt) est intégré au `docker-compose.yml`. Il suffit de renseigner `COBALT_API_URL` et `COBALT_PUBLIC_URL` dans ton `.env`.
-
-#### TikTok — yt-dlp + cookies
-
-TikTok exige un cookie CDN (`tt_chain_token`) pour accéder aux flux vidéo. Sans ce cookie, yt-dlp obtient l'URL mais le CDN retourne 403 à la lecture.
-
-**Comment obtenir les cookies :**
-
-1. Installe l'extension [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc) (ou équivalent)
-2. Connecte-toi sur [tiktok.com](https://www.tiktok.com) dans ton navigateur
-3. Exporte les cookies en **format Netscape** (`cookies.txt`)
-4. Dépose le fichier dans le dossier `cobalt-cookies/` à la racine du projet :
-   ```
-   cobalt-cookies/cookies.txt
-   ```
-
-Ce dossier est monté en volume dans les deux services Docker (`livechatccb` et `cobalt`). La variable `YTDLP_COOKIES` pointe vers ce fichier (valeur par défaut en Docker : `/cookies/cookies.txt`).
-
-> Les cookies TikTok expirent. Si les vidéos TikTok retombent en iframe, renouvelle le fichier `cookies.txt`.
-
----
-
-### Démarrage automatique (Linux / systemd)
-
-Voir [livechat-overlay.service.example](livechat-overlay.service.example) pour un exemple de service systemd.
-
-### Reverse proxy HTTPS (HAProxy)
-
-Voir [`docs/infra/haproxy.cfg.example`](docs/infra/haproxy.cfg.example) pour un exemple de configuration HAProxy avec terminaison TLS et routage prod/staging.
-
-> **Healthcheck HAProxy** : utilise `/health` (liveness — répond toujours 200 tant que le serveur HTTP tourne). N'utilise **pas** `/health/ready` pour la probe HAProxy : cet endpoint vérifie aussi la DB et le bot Discord — un redémarrage Discord marquerait le backend DOWN malgré un serveur HTTP opérationnel. Réserve `/health/ready` au monitoring/alerting externe.
-
-### Développement local
-
-```bash
-cp .env.example .env
-pnpm install
-pnpm dev
-```
-
-### App desktop — build
-
-```bash
-cd desktop-client
-npm install
-npm run dist   # génère le .exe dans release/
-```
+La [licence d’origine](LICENSE) réserve ce projet à un usage personnel et non commercial. Conserve les crédits et la même licence en cas de redistribution.

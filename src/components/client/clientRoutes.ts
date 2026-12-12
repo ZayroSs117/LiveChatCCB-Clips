@@ -13,6 +13,8 @@ const SAFE_FILENAME = /^[\w.-]+$/;
 const STATIC_ASSETS: Record<string, string> = {
   'vidstack.js': 'application/javascript',
   'playerVolume.js': 'application/javascript',
+  'youtubeClip.js': 'application/javascript',
+  'youtubePlayback.js': 'application/javascript',
   'vidstack.theme.css': 'text/css',
   'vidstack.video.css': 'text/css',
 };

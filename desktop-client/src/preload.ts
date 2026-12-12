@@ -15,6 +15,7 @@ type AppState = {
 };
 
 contextBridge.exposeInMainWorld('livechat', {
+  openClipEditor: () => ipcRenderer.invoke('app:open-clip-editor') as Promise<void>,
   getSettings: () => ipcRenderer.invoke('app:get-settings') as Promise<AppSettings>,
   getVersion: () => ipcRenderer.invoke('app:get-version') as Promise<string>,
   getState: () => ipcRenderer.invoke('app:get-state') as Promise<AppState>,
@@ -90,6 +91,7 @@ contextBridge.exposeInMainWorld('livechat', {
 declare global {
   interface Window {
     livechat: {
+      openClipEditor: () => Promise<void>;
       getSettings: () => Promise<AppSettings>;
       getVersion: () => Promise<string>;
       getState: () => Promise<AppState>;

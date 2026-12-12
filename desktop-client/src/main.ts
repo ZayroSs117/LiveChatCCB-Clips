@@ -12,7 +12,7 @@ import {
   shell,
   Tray,
 } from 'electron';
-import { autoUpdater } from 'electron-updater';
+import { openClipEditor } from './clip-editor';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
@@ -62,16 +62,7 @@ let tokenRejected = false;
 let lastServerStatus: { botOnline: boolean; maintenance: boolean } | null = null;
 
 function getSettingsPath() {
-  return path.join(app.getPath('userData'), 'settings.json');
-}
-
-function applyLoginItemSettings(): void {
-  if (!app.isPackaged) {
-    // Unregister dev builds from Windows startup to avoid launching raw Electron on boot
-    app.setLoginItemSettings({ openAtLogin: false });
-    return;
-  }
-  app.setLoginItemSettings({ openAtLogin: settings.launchAtStartup });
+  return path.join(app.getPath('userData'), 'settings-clips.json');
 }
 
 const ENCRYPTED_PREFIX = 'enc1:';
@@ -151,12 +142,21 @@ function updateStatus(type: OverlayStatusType, message: string) {
 
 async function loadSettingsFromDisk() {
   try {
-    const content = await fs.readFile(getSettingsPath(), 'utf-8');
+    let content: string;
+    let firstRun = false;
+    try {
+      content = await fs.readFile(getSettingsPath(), 'utf-8');
+    } catch (error) {
+      // Reuse the installed client's profile for Windows safeStorage. Never overwrite its settings.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      content = await fs.readFile(path.join(app.getPath('userData'), 'settings.json'), 'utf-8');
+      firstRun = true;
+    }
     const parsed = JSON.parse(content) as Partial<AppSettings>;
     if (parsed.clientToken) {
       parsed.clientToken = decryptToken(parsed.clientToken);
     }
-    settings = normalizeSettings(parsed);
+    settings = normalizeSettings({ ...parsed, launchAtStartup: false, startMinimized: !firstRun && parsed.startMinimized });
   } catch {
     settings = { ...DEFAULT_SETTINGS };
   }
@@ -224,7 +224,7 @@ function createTray() {
     return;
   }
   // tray is guaranteed non-null here: catch block returns early on failure
-  tray!.setToolTip('LiveChatCCB Desktop');
+  tray!.setToolTip('LiveChatCCB Clips');
 
   tray!.on('click', () => {
     if (!controlWindow) return;
@@ -237,6 +237,7 @@ function createTray() {
 
   const contextMenu = Menu.buildFromTemplate([
     { label: 'Ouvrir', click: () => showControlWindow() },
+    { label: 'Créer un extrait YouTube', click: () => void openClipEditor() },
     { type: 'separator' },
     {
       label: 'Quitter',
@@ -255,7 +256,7 @@ function createControlWindow() {
     height: 720,
     minWidth: 460,
     minHeight: 660,
-    title: 'LiveChatCCB Desktop',
+    title: 'LiveChatCCB Clips',
     backgroundColor: '#141414',
     autoHideMenuBar: true,
     show: false,
@@ -471,6 +472,7 @@ function registerIpc() {
     server: lastServerStatus,
   }));
 
+  ipcMain.handle('app:open-clip-editor', () => openClipEditor());
   ipcMain.handle('app:get-displays', async () => getDisplayList());
 
   ipcMain.handle('app:save-settings', async (_event, nextSettings: Partial<AppSettings>) => {
@@ -478,7 +480,6 @@ function registerIpc() {
     settings = normalizeSettings(nextSettings);
     if (settings.clientToken !== prev.clientToken) tokenRejected = false;
     await saveSettingsToDisk();
-    applyLoginItemSettings();
     applyOverlayPlacement();
     if (overlayWindow) {
       if (settings.volume >= 0) {
@@ -698,44 +699,6 @@ function registerIpc() {
   });
 }
 
-type ReleaseNote = { version: string; note: string | null };
-
-function normalizeReleaseNotes(notes: string | ReleaseNote[] | null | undefined): string {
-  if (!notes) return '';
-  if (typeof notes === 'string') return notes;
-  return notes.map((n) => `v${n.version}\n${n.note ?? ''}`).join('\n\n');
-}
-
-function setupAutoUpdater() {
-
-  autoUpdater.channel = 'latest';
-  autoUpdater.allowPrerelease = false;
-  // Setting channel turns allowDowngrade on: an rc build would otherwise install the older stable.
-  autoUpdater.allowDowngrade = false;
-  
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-
-  autoUpdater.on('update-downloaded', (info) => {
-    log.info(`update downloaded: v${info.version}`);
-    const releaseNotes = normalizeReleaseNotes(info.releaseNotes as string | ReleaseNote[] | null);
-    controlWindow?.webContents.send('update:downloaded', { version: info.version, releaseNotes });
-  });
-
-  autoUpdater.on('error', (err) => {
-    // Not shown in the UI — update check failures shouldn't interrupt the user
-    log.warn(`auto-update error: ${errMessage(err)}`);
-  });
-
-  ipcMain.handle('update:install', () => {
-    autoUpdater.quitAndInstall();
-  });
-
-  setTimeout(() => {
-    autoUpdater.checkForUpdates().catch(() => undefined);
-  }, 5000);
-}
-
 async function bootstrap() {
   try {
     initLogger(app.getPath('logs'));
@@ -747,7 +710,6 @@ async function bootstrap() {
     `start v${app.getVersion()} ${process.platform} ${os.release()} electron ${process.versions.electron}` +
       ` backend=${settings.backendUrl} guild=${settings.guildId || 'none'} token=${settings.clientToken ? 'set' : 'missing'}`,
   );
-  applyLoginItemSettings();
   registerIpc();
   powerMonitor.on('suspend', () => log.info('system suspend'));
   // After sleep the socket is often dead and the page stale: start over.
@@ -761,11 +723,7 @@ async function bootstrap() {
   createTray();
   updateStatus('idle', statusMessage);
 
-  if (app.isPackaged) {
-    setupAutoUpdater();
-  }
-
-  if (settings.autoConnect) {
+  if (settings.autoConnect && settings.guildId) {
     await connectOverlay();
   }
 }
@@ -795,9 +753,9 @@ if (!gotLock) {
     dialog
       .showMessageBox({
         type: 'info',
-        title: 'LiveChatCCB Desktop',
-        message: "L'application est déjà en cours d'exécution.",
-        detail: "Vérifiez l'icône dans la barre des tâches (zone de notification en bas à droite).",
+        title: 'LiveChatCCB Clips',
+        message: 'LiveChatCCB est déjà ouvert.',
+        detail: 'Si la version classique est lancée, quitte-la par un clic droit sur son icône près de l’horloge, puis relance Clips.',
         buttons: ['OK'],
       })
       .then(() => app.quit());

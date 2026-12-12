@@ -37,7 +37,6 @@ const elements = {
   clientToken:      document.getElementById('clientToken'),
   localServerPort:  document.getElementById('localServerPort'),
   autoConnect:      document.getElementById('autoConnect'),
-  launchAtStartup:  document.getElementById('launchAtStartup'),
   startMinimized:   document.getElementById('startMinimized'),
   testConnBtn:      document.getElementById('testConnBtn'),
   saveConfigBtn:    document.getElementById('saveConfigBtn'),
@@ -68,7 +67,6 @@ function syncBaseSettingsToElements(settings) {
   elements.guildId.value           = settings.guildId;
   elements.clientToken.value       = settings.clientToken;
   elements.autoConnect.checked     = settings.autoConnect;
-  elements.launchAtStartup.checked = settings.launchAtStartup;
   elements.startMinimized.checked  = settings.startMinimized;
 }
 
@@ -125,9 +123,10 @@ const STATUS_LABELS = { connected: 'Connecté', loading: '...', error: 'Erreur',
 function renderStatus(status) {
   state.status = status;
   elements.statusText.textContent    = status.message;
+  const offline = status.type === 'connected' && !serverState.botOnline;
   elements.statusSummary.textContent = serverState.maintenance
     ? 'Maintenance'
-    : (STATUS_LABELS[status.type] ?? status.type);
+    : (offline ? 'Bot hors ligne' : STATUS_LABELS[status.type] ?? status.type);
   elements.statusDot.dataset.status  = status.type;
   applyServerState();
 
@@ -221,7 +220,7 @@ function readFormValues() {
     overlaySize:     Number(elements.overlaySize.value),
     overlayPosition: elements.overlayPosition.value,
     autoConnect:     elements.autoConnect.checked,
-    launchAtStartup: elements.launchAtStartup.checked,
+    launchAtStartup: false,
     startMinimized:  elements.startMinimized.checked,
     clickThrough:    true,
     localServerPort: Math.min(65535, Math.max(1024, Number(elements.localServerPort?.value) || 3001)),
@@ -354,7 +353,7 @@ async function loadChangelog() {
   if (!list) return;
 
   try {
-    const res = await fetch('https://api.github.com/repos/Jeremie-pires/livechat-overlay/releases');
+    const res = await fetch('https://api.github.com/repos/ZayroSs117/LiveChatCCB-Clips/releases');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const releases = await res.json();
     changelogLoaded = true;
@@ -598,6 +597,7 @@ function bindEvents() {
 
   // Overlay toggle
   elements.toggleOverlayBtn.addEventListener('click', toggleOverlay);
+  document.getElementById('openClipEditor').addEventListener('click', () => window.livechat.openClipEditor());
 
   // Server config
   elements.testConnBtn.addEventListener('click', testConnection);
@@ -795,11 +795,7 @@ refreshUi().then(async () => {
     switchTab('status');
     loadChangelog();
   }
-  if (state.settings?.autoConnect && state.settings?.guildId) {
-    renderStatus({ type: 'loading', message: 'Connexion automatique...' });
-    const status = await window.livechat.connect();
-    renderStatus(status);
-  }
+  // The main process already connects on startup. Don't open two local sockets.
 }).catch(error => {
   renderStatus({ type: 'error', message: error instanceof Error ? error.message : 'Erreur de chargement' });
 });

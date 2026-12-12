@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extrait YouTube · LiveChatCCB Clips</title>
+  <link rel="stylesheet" href="./editor.css">
+  <script type="module" src="./editor.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" class="icons" aria-hidden="true">
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4a1.2 1.2 0 0 1 1.8-1L21 11a1.15 1.15 0 0 1 0 2L6.8 21A1.2 1.2 0 0 1 5 20Z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5" stroke-linecap="butt"/></symbol>
+    <symbol id="copyIcon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M4.5 16H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v.5"/></symbol>
+    <symbol id="mark" viewBox="0 0 24 24"><path d="M12 3v18M3 9l4 3-4 3m18-6-4 3 4 3"/></symbol>
+  </svg>
+  <main>
+    <header>
+      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="currentColor" stroke="none"/><g stroke="#191913"><circle cx="11" cy="11" r="3.5"/><circle cx="11" cy="25" r="3.5"/><path d="m14 13 13 12m-13-2 13-12"/></g></svg>
+      <h1>Extrait YouTube</h1>
+      <span class="private"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Aperçu privé</span>
+    </header>
+    <form id="source" novalidate>
+      <div class="urlBox">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="0" y="4" width="24" height="16" rx="5" fill="#ff4356" stroke="none"/><path d="M10 8v8l6-4z" fill="#fff" stroke="none"/></svg>
+        <input id="url" type="url" placeholder="Colle un lien YouTube, avec ou sans horodatage" aria-label="Lien YouTube" autocomplete="off" spellcheck="false" autofocus>
+        <button id="clear" type="button" aria-label="Effacer le lien" hidden>×</button>
+      </div>
+      <button id="load">Charger</button>
+    </form>
+    <p id="error" role="alert" hidden></p>
+    <div class="workspace">
+      <section class="video" aria-label="Lecteur et sélection">
+        <div class="stage">
+          <div id="placeholder">
+            <svg class="reel" viewBox="0 0 174 76" aria-hidden="true">
+              <g stroke="#373a45" stroke-width="1">
+                <path d="M0 10h174M0 66h174" stroke-dasharray="6 6" stroke-linecap="butt" stroke-width="4"/>
+                <rect x="4" y="18" width="46" height="40" rx="3"/><rect x="124" y="18" width="46" height="40" rx="3"/>
+              </g>
+              <rect x="56" y="12" width="62" height="52" rx="5" stroke="none" fill="#393725"/>
+              <g stroke="currentColor" stroke-width="3"><path d="M63 11h-7v54h7M111 11h7v54h-7"/></g>
+              <use href="#play" x="76" y="26" width="24" height="24"/>
+            </svg>
+            <strong id="intro">Choisis une vidéo</strong>
+            <span id="hint">Colle son lien pour voir l’aperçu ici.</span>
+          </div>
+          <div id="player"></div>
+        </div>
+        <div class="timeline">
+          <div class="readout">
+            <span><strong id="position">00:00</strong> / <span id="length">--:--</span></span>
+            <span id="timelineHint">Déplace les repères jaunes</span>
+            <button id="zoom" hidden>Vidéo entière</button>
+          </div>
+          <div id="track" class="inactive">
+            <div class="rail"></div><div class="band"></div>
+            <div id="cursor"></div>
+            <button type="button" class="handle" id="inHandle" role="slider" aria-label="Début du passage" disabled></button>
+            <button type="button" class="handle" id="outHandle" role="slider" aria-label="Fin du passage" disabled></button>
+          </div>
+          <div id="ruler" hidden><span id="leftTime"></span><span id="rightTime"></span></div>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="selectionTitle">
+        <div class="sectionHead"><h2 id="selectionTitle">Passage</h2><output id="badge">—</output></div>
+        <div class="timeBlock">
+          <div class="subHead"><label for="start">Début</label><button id="markStart" disabled><svg><use href="#mark"/></svg>Début ici</button></div>
+          <div class="stepper">
+            <button aria-label="Reculer le début d’une seconde" data-field="start" data-step="-1" disabled>−</button>
+            <input id="start" value="00:00" aria-label="Début en secondes ou en minutes et secondes" maxlength="12" disabled>
+            <button aria-label="Avancer le début d’une seconde" data-field="start" data-step="1" disabled>+</button>
+          </div>
+        </div>
+        <div class="timeBlock">
+          <div class="subHead"><label for="end">Fin</label><button id="markEnd" disabled><svg><use href="#mark"/></svg>Fin ici</button></div>
+          <div class="stepper">
+            <button aria-label="Reculer la fin d’une seconde" data-field="end" data-step="-1" disabled>−</button>
+            <input id="end" value="00:10" aria-label="Fin en secondes ou en minutes et secondes" maxlength="12" disabled>
+            <button aria-label="Avancer la fin d’une seconde" data-field="end" data-step="1" disabled>+</button>
+          </div>
+        </div>
+        <div id="presets" role="group" aria-label="Durée à partir du début">
+          <button data-seconds="5" disabled>5 s</button><button data-seconds="10" disabled>10 s</button>
+          <button data-seconds="15" disabled>15 s</button><button data-seconds="30" disabled>30 s</button>
+        </div>
+        <button id="preview" class="primary" disabled><svg><use href="#play"/></svg><span>Lire l’extrait</span></button>
+      </section>
+    </div>
+    <section class="share" aria-labelledby="shareTitle">
+      <div class="shareText">
+        <h2 id="shareTitle">Envoi dans Discord</h2>
+        <p id="instruction">Choisis <code>/msg</code> ou <code>/cmsg</code>, puis remplis les champs <b>lien</b> et <b>temps</b>.</p>
+      </div>
+      <div class="shareButtons">
+        <button id="copy" disabled><svg><use href="#copyIcon"/></svg><span>Copier le lien</span></button>
+        <button id="copyTime" title="Copier la valeur du champ temps" disabled>temps <b id="seconds">—</b><svg><use href="#copyIcon"/></svg></button>
+      </div>
+    </section>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <input id="fallback" hidden readonly aria-label="Valeur à copier manuellement">
+    <footer>Chaque spectateur doit utiliser Clips. La durée maximale du serveur s’applique.</footer>
+  </main>
+</body>
+</html>
