@@ -25,6 +25,18 @@ export function formatTime(seconds) {
   return (hours ? hours + ':' : '') + pad(Math.floor(seconds / 60) % 60) + ':' + pad(Math.floor(seconds % 60));
 }
 
+// Minutes in the editor are totals, so a long video never wraps back to zero.
+export function parseClock(minutes, seconds) {
+  if (!/^\d+$/.test(minutes) || !/^[0-5]?\d$/.test(seconds)) return null;
+  const total = Number(minutes) * 60 + Number(seconds);
+  return wholeSeconds(total) ? total : null;
+}
+
+export function splitClock(time) {
+  if (!wholeSeconds(time)) return ['', ''];
+  return [Math.floor(time / 60), time % 60].map(n => String(n).padStart(2, '0'));
+}
+
 const YOUTUBE_HOSTS = new Set([
   'youtube.com', 'www.youtube.com', 'music.youtube.com', 'm.youtube.com',
   'youtube-nocookie.com', 'www.youtube-nocookie.com', 'youtu.be', 'www.youtu.be',

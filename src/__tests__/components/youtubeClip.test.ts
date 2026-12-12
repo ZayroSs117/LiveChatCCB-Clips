@@ -1,9 +1,34 @@
 import { describe, it, expect } from 'vitest';
-import { parseTime, formatTime, parseYouTubeUrl, makeClip, discordCommand } from '../../components/client/youtubeClip.js';
+import { parseTime, formatTime, parseClock, splitClock, parseYouTubeUrl, makeClip, discordCommand } from '../../components/client/youtubeClip.js';
 
 const id = 'M7lc1UVf-VE';
 const base = 'https://www.youtube.com/watch?v=' + id;
 describe('YouTube timeline and Discord fields', () => {
+  it.each([
+    ['0', '0', 0], ['01', '2', 62], ['12', '34', 754], ['59', '59', 3599],
+    ['60', '00', 3600], ['62', '03', 3723], ['120', '01', 7201],
+  ] as const)('converts %s min %s s without wrapping at one hour', (m, s, total) => {
+    expect(parseClock(m, s)).toBe(total);
+    expect(splitClock(total)).toEqual([m.padStart(2, '0'), s.padStart(2, '0')]);
+  });
+
+  it('rejects incomplete or impossible clock fields', () => {
+    for (const [m, s] of [['', '10'], ['1', ''], ['0', '60'], ['-1', '1'], ['7', '-2'],
+      ['1.5', '34'], ['12', '003'], ['30s', '0'], ['1', '1.2'], ['999999999', '0']]) {
+      expect(parseClock(m, s)).toBeNull();
+    }
+    expect(splitClock(null)).toEqual(['', '']);
+  });
+
+  it('keeps the duration and absolute timestamps across a minute change', () => {
+    const start = parseClock('12', '58')!;
+    const end = start + 7;
+    expect(splitClock(end)).toEqual(['13', '05']);
+    const clip = makeClip(parseYouTubeUrl(base), start, end, 900);
+    expect(discordCommand(clip)).toBe('/msg lien:' + base + '&t=778s&end=785 temps:7');
+    expect(makeClip(parseYouTubeUrl(base), start, end, 780)).toBeNull();
+  });
+
   it.each([
     [base, 0, null],
     [base + '&t=1m12s&end=82', 72, 82],

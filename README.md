@@ -19,25 +19,33 @@ Pour un nouveau serveur Discord, un administrateur peut [inviter le bot public](
 ## Préparer puis envoyer un extrait
 
 1. Dans **Paramètres de l’overlay**, clique sur **Créer un extrait YouTube** et colle un lien. Les liens courts, les Shorts et les liens déjà horodatés sont acceptés.
-2. Déplace-toi dans la vidéo et clique sur **Début ici**, puis **Fin ici**. Tu peux aussi déplacer les repères jaunes, saisir les temps au clavier ou sélectionner une durée de 5, 10, 15 ou 30 secondes.
+2. Saisis les **minutes** et les **secondes** de départ dans **Début**. Indique ensuite la **Durée** en secondes ou saisis directement la **Fin**. Par exemple, avec un départ à **12 min 34 s** et une durée de **7 s**, la fin se règle sur **12 min 41 s**.
 3. Clique sur **Lire l’extrait** pour vérifier le résultat. Tu peux le rejouer ou modifier la sélection autant de fois que tu veux.
 4. Clique sur **Copier /msg** pour l’envoi normal ou **Copier /cmsg** pour l’envoi discret. La commande contient déjà le lien et la durée.
 5. Fais **Ctrl+V** dans le salon du bot. Si Discord propose deux commandes `/msg`, choisis celle de **LiveChat** avec **Tab** ou en cliquant dessus. Vérifie que **lien** et **temps** sont remplis, puis appuie sur **Entrée**.
 
 Si la commande reste en texte brut, efface-la avant l’envoi. Sélectionne la commande de LiveChat dans Discord, puis utilise **Lien seul** et **Temps** pour copier séparément les deux valeurs.
 
+### Régler le passage au clavier
+
+- Clique dans les minutes et tape `12:34` pour remplir les deux cases. Tu peux aussi coller `1:02:03` pour aller à **62 min 03 s**.
+- Appuie sur **Entrée** dans une case de début ou de fin pour aller à cet endroit dans la vidéo. Les flèches **↑** et **↓** ajustent la valeur de la case.
+- Modifier le début au clavier conserve la durée. Modifier la fin recalcule la durée. Les raccourcis **3 s**, **5 s**, **10 s**, **15 s** et **30 s** partent du début choisi.
+- Pendant la lecture, **Début ici** et **Fin ici** utilisent la position du lecteur. Les repères jaunes restent disponibles pour affiner la sélection à la souris.
+
 | Début | Fin | Valeur de `temps` dans Discord |
 |---|---|---|
 | 01:12 | 01:27 | `15` |
 | 03:40 | 03:45 | `5` |
 
-![Éditeur d’extraits YouTube avec repères de début et de fin, boutons de durée et aperçu privé](docs/apercu-clips.png)
+![Éditeur YouTube avec saisie des minutes, des secondes et de la durée, aperçu et commandes Discord](docs/apercu-clips.png)
 
 ## À savoir
 
 - L’aperçu reste privé. Seule la validation dans Discord envoie la commande au bot public.
 - La durée par défaut s’applique si tu omets `temps`. La limite définie par les administrateurs peut raccourcir un passage. La commande `/stop` interrompt la lecture.
 - Le [lecteur YouTube](https://developers.google.com/youtube/player_parameters#start) peut démarrer près de l’image clé la plus proche. Les directs en cours et les vidéos qui refusent la lecture intégrée ne conviennent pas aux découpages précis.
+- Si YouTube affiche une erreur 5, tu peux encore modifier et copier tes temps. Clique sur **Charger** pour réessayer avec le même passage. La lecture peut aussi échouer dans l’overlay.
 - Dans OBS, utilise l’adresse locale affichée dans Clips. Pour revenir à la version classique, quitte Clips et relance ton raccourci habituel.
 - Les mises à jour de Clips se téléchargent sur [la page des versions](https://github.com/ZayroSs117/LiveChatCCB-Clips/releases). Cette édition ne remplace ni l’installation classique ni son raccourci.
 

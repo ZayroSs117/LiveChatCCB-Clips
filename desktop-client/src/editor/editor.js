@@ -1,9 +1,11 @@
-import { parseYouTubeUrl, formatTime, parseTime, makeClip, discordCommand, MAX_CLIP_SECONDS } from './youtubeClip.js';
+import { parseYouTubeUrl, formatTime, parseTime, parseClock, splitClock, makeClip, discordCommand, MAX_CLIP_SECONDS } from './youtubeClip.js';
 import { loadYouTubeApi } from './youtubePlayback.js';
 
 const $ = (id) => document.getElementById(id);
-const start = $('start');
-const end = $('end');
+const start = { min: $('startMin'), sec: $('startSec') };
+const end = { min: $('endMin'), sec: $('endSec') };
+const duration = $('duration');
+const fields = [start.min, start.sec, end.min, end.sec, duration];
 const track = $('track');
 const presets = [...document.querySelectorAll('[data-seconds]')];
 const steps = [...document.querySelectorAll('[data-step]')];
@@ -14,6 +16,7 @@ let player = null;
 let ready = false;
 let length = 0;
 let failed = false;
+let manualOnly = false;
 let previewing = false;
 let previewStarted = false;
 let loadTimer;
@@ -22,14 +25,47 @@ let drag = null;
 let fullTimeline = false;
 let left = 0;
 let span = 0;
+let edited = false;
+let byDuration = false;
+
+function read(clock) {
+  return parseClock(clock.min.value, clock.sec.value);
+}
+
+function write(clock, time) {
+  [clock.min.value, clock.sec.value] = splitClock(time);
+}
+
+function readDuration() {
+  return /^\d+$/.test(duration.value) ? Number(duration.value) : null;
+}
+
+// Keep the requested duration stable even while typing a multi-digit minute.
+// Only direct edits of the end (or trimming on the timeline) change the span.
+function syncEnd() {
+  byDuration = true;
+  const a = read(start);
+  const seconds = readDuration();
+  write(end, a !== null && seconds > 0 && seconds <= MAX_CLIP_SECONDS ? a + seconds : null);
+}
+
+function syncDuration() {
+  byDuration = false;
+  const a = read(start);
+  const b = read(end);
+  duration.value = a !== null && b !== null && b > a ? String(b - a) : '';
+}
 
 function selection() {
-  return makeClip(video, parseTime(start.value), parseTime(end.value), length);
+  return makeClip(video, read(start), read(end), length);
 }
 
 function showError(message) {
-  $('error').textContent = message;
-  $('error').hidden = !message;
+  const alert = $('error');
+  // Keep the inputs still while a timestamp is partially typed.
+  alert.classList.toggle('timing', Boolean(video && (!failed || manualOnly)));
+  alert.textContent = message;
+  alert.hidden = !message;
 }
 
 // On a long video, a five-second selection can be narrower than a pixel.
@@ -53,28 +89,28 @@ $('zoom').onclick = () => {
 };
 
 function render() {
-  const a = parseTime(start.value);
-  const b = parseTime(end.value);
+  const a = read(start);
+  const b = read(end);
   const clip = selection();
-  const canEdit = video && !failed;
-  for (const control of [start, end, ...steps, ...presets]) control.disabled = !canEdit;
+  const canEdit = video && (!failed || manualOnly);
+  for (const control of [...fields, ...steps]) control.disabled = !canEdit;
   for (const control of [$('markStart'), $('markEnd')]) control.disabled = !ready;
   $('preview').disabled = !ready || !clip;
   $('preview').querySelector('span').textContent = previewing ? 'Arrêter l’aperçu' : 'Lire l’extrait';
   $('preview').querySelector('use').setAttribute('href', previewing ? '#pause' : '#play');
-  for (const id of ['copy', 'copyHidden', 'copyLink', 'copyTime']) $(id).disabled = !clip || failed;
+  for (const id of ['copy', 'copyHidden', 'copyLink', 'copyTime']) $(id).disabled = !clip || !canEdit;
   $('seconds').textContent = clip?.seconds ?? '—';
-  $('badge').textContent = clip ? clip.seconds + ' s' : '—';
+  $('badge').textContent = clip ? formatTime(a) + ' → ' + formatTime(b) : '—';
   for (const button of presets) {
     button.setAttribute('aria-pressed', String(Number(button.dataset.seconds) === clip?.seconds));
-    button.disabled = !canEdit || (length > 0 && a !== null && a + Number(button.dataset.seconds) > length);
+    button.disabled = !canEdit || a === null || (length > 0 && a + Number(button.dataset.seconds) > length);
   }
   $('length').textContent = length ? formatTime(length) : '--:--';
-  track.classList.toggle('inactive', !length);
+  track.classList.toggle('inactive', !length || !ready);
   updateTimeline(a ?? 0, b ?? 0);
   for (const [i, handle] of handles.entries()) {
     const value = Math.min(length, (i ? b : a) ?? 0);
-    handle.disabled = !length;
+    handle.disabled = !length || !ready;
     handle.setAttribute('aria-valuemin', '0');
     handle.setAttribute('aria-valuemax', String(length));
     handle.setAttribute('aria-valuenow', String(value));
@@ -82,11 +118,23 @@ function render() {
     const percent = span ? Math.max(0, Math.min(100, (value - left) * 100 / span)) : i * 100;
     track.style.setProperty(i ? '--out' : '--in', percent + '%');
   }
+  for (const input of fields) input.removeAttribute('aria-invalid');
   if (!canEdit) return;
-  if (a === null || b === null) showError('Indique un temps en secondes, en mm:ss ou en h:mm:ss.');
-  else if (b <= a) showError('Choisis une fin après le début du passage.');
-  else if (length && b > length) showError('Le passage dépasse la fin de la vidéo (' + formatTime(length) + ').');
-  else if (b - a > MAX_CLIP_SECONDS) showError('Choisis un extrait de 3 600 secondes maximum.');
+  const invalid = (inputs, message) => {
+    for (const input of inputs) input.setAttribute('aria-invalid', 'true');
+    showError(message);
+  };
+  const seconds = readDuration();
+  if (byDuration && !(seconds > 0 && seconds <= MAX_CLIP_SECONDS)) {
+    invalid([duration], 'Saisis une durée de 1 à 3 600 secondes.');
+  } else if (a === null || b === null) {
+    const clock = a === null ? start : end;
+    if (parseClock('0', clock.sec.value) === null) invalid([clock.sec], 'Saisis les secondes de 0 à 59.');
+    else invalid([clock.min], 'Saisis les minutes en chiffres entiers, à partir de 0.');
+  } else if (length && a >= length) invalid([start.min, start.sec], 'Le début doit précéder la fin de la vidéo (' + formatTime(length) + ').');
+  else if (b <= a) invalid([end.min, end.sec], 'Choisis une fin après le début du passage.');
+  else if (length && b > length) invalid([end.min, end.sec], 'Le passage dépasse la fin de la vidéo (' + formatTime(length) + ').');
+  else if (b - a > MAX_CLIP_SECONDS) invalid([duration], 'Choisis un extrait de 3 600 secondes maximum.');
   else showError('');
 }
 
@@ -109,7 +157,7 @@ function reset() {
   clearNotice();
   drag = null;
   fullTimeline = false;
-  ready = failed = previewing = previewStarted = false;
+  ready = failed = manualOnly = previewing = previewStarted = false;
   length = 0;
   video = null;
   player?.destroy();
@@ -121,26 +169,33 @@ function reset() {
   $('position').textContent = '00:00';
   $('cursor').hidden = false;
   $('cursor').style.left = '0%';
-  start.value = '00:00';
-  end.value = '00:10';
+  edited = false;
+  write(start, 0);
+  write(end, 10);
+  syncDuration();
   $('clear').hidden = !$('url').value;
   showError('');
   render();
 }
 
-function fail(message) {
+function fail(message, keepEditing = false) {
   clearTimeout(loadTimer);
+  clearNotice();
   drag = null;
   ready = previewing = previewStarted = false;
   failed = true;
+  manualOnly = keepEditing;
   player?.destroy();
   player = null;
-  length = 0;
+  if (!keepEditing) length = 0;
   $('player').replaceChildren();
   $('placeholder').hidden = false;
-  $('intro').textContent = 'Aperçu indisponible';
-  $('hint').textContent = 'Réessaie avec « Charger » ou choisis une autre vidéo.';
-  showError(message);
+  $('intro').textContent = keepEditing ? message : 'Aperçu indisponible';
+  $('hint').textContent = keepEditing
+    ? 'Tu peux régler et copier le passage. La lecture peut aussi échouer dans l’overlay. Clique sur « Charger » pour réessayer.'
+    : 'Réessaie avec « Charger » ou choisis une autre vidéo.';
+  $('cursor').hidden = true;
+  showError(keepEditing ? '' : message);
   render();
 }
 
@@ -148,24 +203,31 @@ function updateDuration() {
   const total = Math.ceil(player.getDuration());
   if (!Number.isFinite(total) || total < 1 || total === length) return;
   // Metadata may arrive only on first playback. Only shorten an automatic end.
-  if (!length && video.end === null && video.start < total &&
-      parseTime(start.value) === video.start && parseTime(end.value) === video.start + 10) {
-    end.value = formatTime(Math.min(total, video.start + 10));
+  if (!length && !edited && video.end === null && video.start < total) {
+    write(end, Math.min(total, video.start + 10));
+    syncDuration();
   }
   length = total;
   render();
 }
 
 async function load() {
-  reset();
   const request = parseYouTubeUrl($('url').value);
+  // Editing the URL resets video immediately. Retrying the player with the same
+  // source should keep the selected timestamps, including a custom duration.
+  if (request && request.id === video?.id && selection()) {
+    request.start = read(start);
+    request.end = read(end);
+  }
+  reset();
   if (!request) {
     showError('Colle un lien de vidéo YouTube valide et vérifie les temps de début et de fin.');
     return;
   }
   video = request;
-  start.value = formatTime(video.start);
-  end.value = formatTime(video.end ?? video.start + 10);
+  write(start, video.start);
+  write(end, video.end ?? video.start + 10);
+  syncDuration();
   $('intro').textContent = 'Chargement de la vidéo…';
   $('hint').textContent = '';
   render();
@@ -196,6 +258,10 @@ async function load() {
         },
         onError({ data }) {
           if (request !== video || failed) return;
+            if (data === 5) {
+              fail('Aperçu indisponible · Erreur YouTube 5', true);
+              return;
+            }
           fail([101, 150].includes(data) ? 'La chaîne interdit la lecture intégrée de cette vidéo.'
             : 'YouTube ne peut pas lire cette vidéo ici (code ' + data + ').');
         },
@@ -235,7 +301,7 @@ $('preview').addEventListener('click', () => {
   previewStarted = false;
   render();
   player.loadVideoById({
-    videoId: video.id, startSeconds: parseTime(start.value), endSeconds: parseTime(end.value),
+    videoId: video.id, startSeconds: read(start), endSeconds: read(end),
   });
 });
 
@@ -247,58 +313,94 @@ setInterval(() => {
   $('position').textContent = formatTime(time);
   $('cursor').hidden = time < left || time > left + span;
   $('cursor').style.left = (span ? Math.max(0, Math.min(100, 100 * (time - left) / span)) : 0) + '%';
-  if (previewStarted && time >= parseTime(end.value)) stopPreview();
+  if (previewStarted && time >= read(end)) stopPreview();
 }, 100);
 
-function move(field, value, seek = false) {
+function beginEdit() {
   clearNotice();
   stopPreview();
+  edited = true;
+}
+
+function seekTo(point) {
+  if (!ready || point === null || (length && point > length)) return;
+  player.seekTo(length ? Math.min(point, length - 0.1) : point, true);
+  player.pauseVideo();
+}
+
+function move(field, value, seek = false) {
+  beginEdit();
   const previous = selection()?.seconds ?? 10;
   const limit = length || 2147483647;
   const isStart = field === start;
   const point = Math.max(isStart ? 0 : 1, Math.min(isStart ? limit - 1 : limit, value));
-  field.value = formatTime(point);
+  write(field, point);
   // Marking a distant point with "ici" should leave a usable range.
-  if (isStart && point >= (parseTime(end.value) ?? 0)) end.value = formatTime(Math.min(point + previous, limit));
-  if (!isStart && point <= (parseTime(start.value) ?? limit)) start.value = formatTime(Math.max(point - previous, 0));
-  if (ready && seek) {
-    player.pauseVideo();
-    player.seekTo(Math.min(point, limit - 0.1), true);
-  }
+  if (isStart && point >= (read(end) ?? 0)) write(end, Math.min(point + previous, limit));
+  if (!isStart && point <= (read(start) ?? limit)) write(start, Math.max(point - previous, 0));
+  syncDuration();
+  if (seek) seekTo(point);
   render();
 }
 
 $('markStart').onclick = () => move(start, Math.floor(player.getCurrentTime()));
 $('markEnd').onclick = () => move(end, Math.ceil(player.getCurrentTime()));
 for (const button of presets) {
-  button.onclick = () => move(end, (parseTime(start.value) ?? 0) + Number(button.dataset.seconds));
+  button.onclick = () => move(end, read(start) + Number(button.dataset.seconds));
 }
 function step(field, delta) {
-  const value = (parseTime(field.value) ?? 0) + delta;
-  if (field === start && value >= parseTime(end.value)) return;
-  if (field === end && value <= parseTime(start.value)) return;
+  const value = (read(field) ?? 0) + delta;
+  if (field === start && value >= read(end)) return;
+  if (field === end && value <= read(start)) return;
   move(field, value, true);
 }
 for (const button of steps) {
-  button.onclick = () => step($(button.dataset.field), Number(button.dataset.step));
+  button.onclick = () => step(button.dataset.field === 'start' ? start : end, Number(button.dataset.step));
 }
-for (const field of [start, end]) {
-  field.addEventListener('focus', () => field.select());
-  field.addEventListener('input', () => {
-    stopPreview();
-    clearNotice();
+
+for (const input of fields) {
+  const clock = input === start.min || input === start.sec ? start : end;
+  function applyEdit() {
+    beginEdit();
+    if (input === duration || (clock === start && (byDuration || readDuration() > 0))) syncEnd();
+    else syncDuration();
     render();
+  }
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('input', applyEdit);
+  input.addEventListener('blur', () => {
+    if (input !== duration && read(clock) !== null) write(clock, read(clock));
   });
-  field.addEventListener('change', () => {
-    const value = parseTime(field.value);
-    if (value !== null) field.value = formatTime(value);
-    render();
+  input.addEventListener('paste', (event) => {
+    const text = event.clipboardData.getData('text/plain').trim();
+    if (!/[:hms]/i.test(text)) return;
+    const point = parseTime(text);
+    if (point === null) return;
+    event.preventDefault();
+    if (input === duration) duration.value = String(point);
+    else write(clock, point);
+    applyEdit();
   });
-  field.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') field.blur();
-    if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+  input.addEventListener('keydown', (event) => {
+    if (event.key === ':' && input === clock.min) {
       event.preventDefault();
-      step(field, event.key === 'ArrowUp' ? 1 : -1);
+      clock.sec.focus();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      stopPreview();
+      seekTo(read(input === duration ? start : clock));
+      input.blur();
+    } else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      const direction = event.key === 'ArrowUp' ? 1 : -1;
+      if (input === duration) {
+        duration.value = String(Math.max(1, Math.min(MAX_CLIP_SECONDS, (readDuration() ?? 0) + direction)));
+      } else {
+        const point = (read(clock) ?? 0) + direction * (input === clock.min ? 60 : 1);
+        write(clock, Math.max(0, Math.min(point, (length || 2147483647) - (clock === start ? 1 : 0))));
+      }
+      applyEdit();
+      input.select();
     }
   });
 }
@@ -317,14 +419,14 @@ for (const [i, handle] of handles.entries()) {
 }
 
 track.addEventListener('pointerdown', (event) => {
-  if (!length || event.button !== 0 || drag) return;
+  if (!ready || !length || event.button !== 0 || drag) return;
   const field = event.target === handles[0] ? start : event.target === handles[1] ? end : null;
   if (!field) {
     stopPreview();
     player.seekTo(Math.min(trackTime(event), length - 0.1), true);
     return;
   }
-  const initial = parseTime(field.value) ?? 0;
+  const initial = read(field) ?? 0;
   drag = { field, initial, pointer: event.pointerId, x: event.clientX };
   track.setPointerCapture(event.pointerId);
   player.pauseVideo();
@@ -333,13 +435,13 @@ track.addEventListener('pointermove', (event) => {
   if (drag?.pointer !== event.pointerId) return;
   const delta = Math.round((event.clientX - drag.x) * span / track.getBoundingClientRect().width);
   const value = Math.max(left, Math.min(left + span, drag.initial + delta));
-  const bounded = drag.field === start ? Math.min(value, (parseTime(end.value) ?? length) - 1)
-    : Math.max(value, (parseTime(start.value) ?? 0) + 1);
+  const bounded = drag.field === start ? Math.min(value, (read(end) ?? length) - 1)
+    : Math.max(value, (read(start) ?? 0) + 1);
   move(drag.field, bounded);
 });
 track.addEventListener('lostpointercapture', (event) => {
   if (drag?.pointer !== event.pointerId) return;
-  const point = parseTime(drag.field.value);
+  const point = read(drag.field);
   drag = null;
   render();
   if (ready && point !== null) player.seekTo(Math.min(point, length - 0.1), true);
@@ -347,7 +449,7 @@ track.addEventListener('lostpointercapture', (event) => {
 
 async function copy(which) {
   const clip = selection();
-  if (!clip || failed) return;
+  if (!clip || (failed && !manualOnly)) return;
   stopPreview();
   if (ready) player.pauseVideo();
   clearNotice();

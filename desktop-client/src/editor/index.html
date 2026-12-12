@@ -50,7 +50,7 @@
         <div class="timeline">
           <div class="readout">
             <span><strong id="position">00:00</strong> / <span id="length">--:--</span></span>
-            <span id="timelineHint">Déplace les repères jaunes</span>
+            <span id="timelineHint">Saisis un temps puis appuie sur Entrée pour y aller</span>
             <button id="zoom" hidden>Vidéo entière</button>
           </div>
           <div id="track" class="inactive">
@@ -63,26 +63,35 @@
         </div>
       </section>
       <section class="panel" aria-labelledby="selectionTitle">
-        <div class="sectionHead"><h2 id="selectionTitle">Passage</h2><output id="badge">—</output></div>
+        <div class="sectionHead"><h2 id="selectionTitle">Passage</h2><output id="badge" aria-label="Plage sélectionnée">—</output></div>
         <div class="timeBlock">
-          <div class="subHead"><label for="start">Début</label><button id="markStart" disabled><svg><use href="#mark"/></svg>Début ici</button></div>
-          <div class="stepper">
-            <button aria-label="Reculer le début d’une seconde" data-field="start" data-step="-1" disabled>−</button>
-            <input id="start" value="00:00" aria-label="Début en secondes ou en minutes et secondes" maxlength="12" disabled>
-            <button aria-label="Avancer le début d’une seconde" data-field="start" data-step="1" disabled>+</button>
+          <div class="subHead"><label for="startMin">Début</label><button id="markStart" disabled><svg><use href="#mark"/></svg>Début ici</button></div>
+          <div class="clock" role="group" aria-label="Début">
+            <label class="unit"><input id="startMin" inputmode="numeric" autocomplete="off" value="00" aria-label="Minutes de début" disabled>min</label>
+            <label class="unit"><input id="startSec" inputmode="numeric" autocomplete="off" value="00" aria-label="Secondes de début" disabled>s</label>
+            <button aria-label="Reculer le début d’une seconde" title="Reculer de 1 s" data-field="start" data-step="-1" disabled>−</button>
+            <button aria-label="Avancer le début d’une seconde" title="Avancer de 1 s" data-field="start" data-step="1" disabled>+</button>
           </div>
         </div>
         <div class="timeBlock">
-          <div class="subHead"><label for="end">Fin</label><button id="markEnd" disabled><svg><use href="#mark"/></svg>Fin ici</button></div>
-          <div class="stepper">
-            <button aria-label="Reculer la fin d’une seconde" data-field="end" data-step="-1" disabled>−</button>
-            <input id="end" value="00:10" aria-label="Fin en secondes ou en minutes et secondes" maxlength="12" disabled>
-            <button aria-label="Avancer la fin d’une seconde" data-field="end" data-step="1" disabled>+</button>
+          <div class="subHead"><label for="endMin">Fin</label><button id="markEnd" disabled><svg><use href="#mark"/></svg>Fin ici</button></div>
+          <div class="clock" role="group" aria-label="Fin">
+            <label class="unit"><input id="endMin" inputmode="numeric" autocomplete="off" value="00" aria-label="Minutes de fin" disabled>min</label>
+            <label class="unit"><input id="endSec" inputmode="numeric" autocomplete="off" value="10" aria-label="Secondes de fin" disabled>s</label>
+            <button aria-label="Reculer la fin d’une seconde" title="Reculer de 1 s" data-field="end" data-step="-1" disabled>−</button>
+            <button aria-label="Avancer la fin d’une seconde" title="Avancer de 1 s" data-field="end" data-step="1" disabled>+</button>
           </div>
         </div>
-        <div id="presets" role="group" aria-label="Durée à partir du début">
-          <button data-seconds="5" disabled>5 s</button><button data-seconds="10" disabled>10 s</button>
-          <button data-seconds="15" disabled>15 s</button><button data-seconds="30" disabled>30 s</button>
+        <div class="timeBlock">
+          <div class="subHead">
+            <label for="duration">Durée</label>
+            <label class="unit duration"><input id="duration" inputmode="numeric" autocomplete="off" value="10" aria-label="Durée en secondes" disabled>secondes</label>
+          </div>
+          <div id="presets" role="group" aria-label="Durée à partir du début">
+            <button data-seconds="3" disabled>3 s</button><button data-seconds="5" disabled>5 s</button>
+            <button data-seconds="10" disabled>10 s</button><button data-seconds="15" disabled>15 s</button>
+            <button data-seconds="30" disabled>30 s</button>
+          </div>
         </div>
         <button id="preview" class="primary" disabled><svg><use href="#play"/></svg><span>Lire l’extrait</span></button>
       </section>
