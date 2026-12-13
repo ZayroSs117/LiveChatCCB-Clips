@@ -37,6 +37,7 @@ const elements = {
   clientToken:      document.getElementById('clientToken'),
   localServerPort:  document.getElementById('localServerPort'),
   autoConnect:      document.getElementById('autoConnect'),
+  launchAtStartup:  document.getElementById('launchAtStartup'),
   startMinimized:   document.getElementById('startMinimized'),
   testConnBtn:      document.getElementById('testConnBtn'),
   saveConfigBtn:    document.getElementById('saveConfigBtn'),
@@ -67,6 +68,7 @@ function syncBaseSettingsToElements(settings) {
   elements.guildId.value           = settings.guildId;
   elements.clientToken.value       = settings.clientToken;
   elements.autoConnect.checked     = settings.autoConnect;
+  elements.launchAtStartup.checked = settings.launchAtStartup;
   elements.startMinimized.checked  = settings.startMinimized;
 }
 
@@ -220,7 +222,7 @@ function readFormValues() {
     overlaySize:     Number(elements.overlaySize.value),
     overlayPosition: elements.overlayPosition.value,
     autoConnect:     elements.autoConnect.checked,
-    launchAtStartup: false,
+    launchAtStartup: elements.launchAtStartup.checked,
     startMinimized:  elements.startMinimized.checked,
     clickThrough:    true,
     localServerPort: Math.min(65535, Math.max(1024, Number(elements.localServerPort?.value) || 3001)),
@@ -326,6 +328,10 @@ async function refreshUi() {
 
   state.settings = settings;
   populateDisplays(displays);
+  elements.launchAtStartup.disabled = !settings.startupAvailable;
+  elements.launchAtStartup.parentElement.title = settings.startupAvailable
+    ? 'Garde le fichier portable au même emplacement après avoir enregistré.'
+    : 'Disponible avec la version portable de Clips pour Windows.';
 
   if (elements.appVersion) elements.appVersion.textContent = `v${version}`;
 
@@ -602,11 +608,18 @@ function bindEvents() {
   // Server config
   elements.testConnBtn.addEventListener('click', testConnection);
   elements.saveConfigBtn.addEventListener('click', async () => {
-    await saveSettings();
-    showTestResult('success', 'Configuration enregistrée !');
-    setTimeout(() => {
-      elements.testResultBox.classList.add('hidden');
-    }, 3000);
+    elements.saveConfigBtn.disabled = true;
+    try {
+      await saveSettings();
+      showTestResult('success', 'Configuration enregistrée !');
+    } catch (error) {
+      elements.launchAtStartup.checked = state.settings.launchAtStartup;
+      showTestResult('error', error.message.includes('Windows a refusé')
+        ? 'Windows a refusé la modification du démarrage de Clips.'
+        : 'Impossible d’enregistrer la configuration.');
+    } finally {
+      elements.saveConfigBtn.disabled = false;
+    }
   });
 
   // Screen / position / size / volume

@@ -13,6 +13,7 @@ import {
   Tray,
 } from 'electron';
 import { openClipEditor } from './clip-editor';
+import { windowsStartup } from './windows-startup';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
@@ -51,6 +52,7 @@ let isQuitting = false;
 let statusType: OverlayStatusType = 'idle';
 let statusMessage = 'Prêt';
 let settings = { ...DEFAULT_SETTINGS };
+const startup = windowsStartup(app, process.platform, process.env.PORTABLE_EXECUTABLE_FILE);
 let isLocalServerRunning = false;
 // HTTP status of the last overlay page load: did-finish-load also fires on 429/502 error pages.
 let overlayHttpStatus = 0;
@@ -156,10 +158,12 @@ async function loadSettingsFromDisk() {
     if (parsed.clientToken) {
       parsed.clientToken = decryptToken(parsed.clientToken);
     }
-    settings = normalizeSettings({ ...parsed, launchAtStartup: false, startMinimized: !firstRun && parsed.startMinimized });
+    settings = normalizeSettings({ ...parsed, startMinimized: !firstRun && parsed.startMinimized });
   } catch {
     settings = { ...DEFAULT_SETTINGS };
   }
+  // The Windows setting takes precedence over any imported or old client preference.
+  settings.launchAtStartup = startup?.read() ?? false;
 }
 
 async function saveSettingsToDisk() {
@@ -462,7 +466,7 @@ async function connectOverlay() {
 }
 
 function registerIpc() {
-  ipcMain.handle('app:get-settings', async () => settings);
+  ipcMain.handle('app:get-settings', async () => ({ ...settings, startupAvailable: Boolean(startup) }));
 
   ipcMain.handle('app:get-version', () => app.getVersion());
 
@@ -477,7 +481,9 @@ function registerIpc() {
 
   ipcMain.handle('app:save-settings', async (_event, nextSettings: Partial<AppSettings>) => {
     const prev = settings;
-    settings = normalizeSettings(nextSettings);
+    const next = normalizeSettings(nextSettings);
+    next.launchAtStartup = startup?.update(prev.launchAtStartup, nextSettings.launchAtStartup ?? prev.launchAtStartup) ?? false;
+    settings = next;
     if (settings.clientToken !== prev.clientToken) tokenRejected = false;
     await saveSettingsToDisk();
     applyOverlayPlacement();

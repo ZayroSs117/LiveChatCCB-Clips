@@ -16,6 +16,12 @@ Application portable non officielle, sans installation. Le fichier `LiveChatCCB-
 
 Pour un nouveau serveur Discord, un administrateur peut [inviter le bot public](https://www.livechatccb.online/) et choisir le salon avec `/setup`. Chaque membre utilise ensuite son propre `/client`. Cette commande renouvelle le token de la personne qui l’exécute.
 
+### Lancer Clips avec Windows
+
+Garde `LiveChatCCB-Clips.exe` dans un dossier fixe. Dans **Serveur**, coche **Lancer au démarrage de Windows**, puis clique sur **Enregistrer**. Pour le retirer du démarrage, décoche la case et enregistre à nouveau. Si tu déplaces ou renommes le fichier, réactive l’option depuis son nouvel emplacement.
+
+**Démarrage minimisé** laisse Clips près de l’horloge. **Connexion automatique au démarrage** connecte l’overlay quand Clips s’ouvre. Ces deux réglages sont indépendants du lancement de Windows.
+
 ## Préparer puis envoyer un extrait
 
 1. Dans **Paramètres de l’overlay**, clique sur **Créer un extrait YouTube** et colle un lien. Les liens courts, les Shorts et les liens déjà horodatés sont acceptés.
