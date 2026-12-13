@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkForUpdate, downloadUpdate } from '../../../desktop-client/src/github-updates';
 
 const repo = 'ZayroSs117/LiveChatCCB-Clips';
-const name = 'LiveChatCCB-Clips.exe';
+const name = 'LiveChatCCB-Clips-Setup.exe';
 const url = `https://github.com/${repo}/releases/download/clips-1.3.6.10/${name}`;
 const payload = Buffer.from('MZ offline test');
 const sha256 = createHash('sha256').update(payload).digest('hex');
@@ -45,7 +45,7 @@ describe('checkForUpdate', () => {
     });
 
   it.each([
-    { name: 'other.exe' }, { state: 'starter' }, { digest: undefined }, { digest: 'sha256:0123' },
+    { name: 'LiveChatCCB-Clips.exe' }, { name: 'other.exe' }, { state: 'starter' }, { digest: undefined }, { digest: 'sha256:0123' },
     { digest: 'sha1:' + sha256 }, { size: 0 }, { size: 1.5 }, { size: 512 * 1024 * 1024 },
     { browser_download_url: url.replace(repo, 'another/repo') }, { browser_download_url: url.replace('https:', 'http:') },
   ])('refuses unusable or mismatched assets %o', async fields => {

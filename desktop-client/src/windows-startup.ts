@@ -5,14 +5,13 @@ import type { App } from 'electron';
 const name = 'LiveChatCCB Clips';
 type LoginApi = Pick<App, 'isPackaged' | 'getLoginItemSettings' | 'setLoginItemSettings'>;
 
-export function windowsStartup(app: LoginApi, platform: string, portableExe: string | undefined) {
-  // The portable launcher extracts process.execPath to a temporary directory on every run.
-  if (platform !== 'win32' || !app.isPackaged || !portableExe ||
-      !win32.isAbsolute(portableExe) || !/\.exe$/i.test(portableExe) || /["\r\n]/.test(portableExe)) {
+export function windowsStartup(app: LoginApi, platform: string, executable: string | undefined) {
+  if (platform !== 'win32' || !app.isPackaged || !executable ||
+      !win32.isAbsolute(executable) || !/\.exe$/i.test(executable) || /["\r\n]/.test(executable)) {
     return null;
   }
   // Electron 33 writes an explicit path verbatim. Quote paths containing spaces on both calls.
-  const path = '"' + portableExe + '"';
+  const path = '"' + executable + '"';
   const read = () => app.getLoginItemSettings({ path }).launchItems.some(
     item => item.scope === 'user' && item.name === name && item.enabled,
   );

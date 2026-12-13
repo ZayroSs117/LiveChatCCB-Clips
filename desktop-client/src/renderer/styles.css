@@ -649,6 +649,13 @@ input, select { font-family: inherit; outline: none; }
   font-weight: 600;
 }
 
+.rendering-help {
+  margin: -5px 4px 0 46px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 .custom-checkbox {
   appearance: none;
   -webkit-appearance: none;

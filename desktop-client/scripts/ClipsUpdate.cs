@@ -1,10 +1,10 @@
-// Windows-only helper for electron-builder's portable target. No network or elevation.
+// Wait outside the installation directory while the per-user NSIS installer
+// replaces Clips. No network access, elevation or forced process termination.
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Windows.Forms;
 
 internal static class ClipsUpdate {
@@ -14,111 +14,67 @@ internal static class ClipsUpdate {
         if (!condition) throw new InvalidDataException();
     }
 
-    static string Digest(string file) {
-        using (var stream = File.OpenRead(file))
-        using (var sha = SHA256.Create())
-            return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-    }
-
-    static Version VersionOf(string file) {
-        var metadata = FileVersionInfo.GetVersionInfo(file);
-        Check(metadata.ProductName == Product && metadata.ProductVersion != null);
-        return new Version(metadata.ProductVersion.Replace("-clips.", "."));
-    }
-
-    static Process Launch(string exe, string id, string profile) {
-        var info = new ProcessStartInfo(exe) {
-            UseShellExecute = false,
-            WorkingDirectory = Path.GetDirectoryName(exe),
-        };
-        if (profile != null) info.Arguments = "--user-data-dir=\"" + profile + "\"";
-        info.EnvironmentVariables.Remove("CLIPS_UPDATE_ID");
-        if (id != null) info.EnvironmentVariables["CLIPS_UPDATE_ID"] = id;
-        var child = Process.Start(info);
-        Check(child != null);
-        return child;
-    }
-
-    static void Swap(string next, string exe, string backup) {
-        // The parent NSIS launcher keeps the executable locked briefly after Electron exits.
-        for (int attempt = 0; ; attempt++) {
-            try {
-                File.Replace(next, exe, backup);
-                return;
-            } catch (Exception e) {
-                if (!(e is IOException || e is UnauthorizedAccessException) ||
-                    File.Exists(backup) || !File.Exists(exe) || !File.Exists(next) || attempt >= 120) throw;
-                Thread.Sleep(250);
-            }
-        }
-    }
-
-    static void Clean(string dir) {
-        // Never recursively delete a staging directory. A backup may still be needed.
-        try {
-            File.Delete(Path.Combine(dir, "started"));
-            File.Delete(Path.Combine(dir, "next.exe"));
-            Directory.Delete(dir);
-        } catch { }
+    static Version VersionOf(string file, bool installer) {
+        var info = FileVersionInfo.GetVersionInfo(file);
+        // electron-builder stores the full version in different string fields
+        // on the NSIS installer and the packaged Electron executable.
+        var text = installer ? info.ProductVersion : info.FileVersion;
+        Check(info.ProductName == Product && text != null);
+        return new Version(text.Replace("-clips.", "."));
     }
 
     static int Run(string[] args) {
-        Check(args.Length == 5 || args.Length == 6);
-        string exe = Path.GetFullPath(args[0]), id = args[1], hash = args[2];
+        Check(args.Length == 5);
+        var id = args[0];
+        var hash = args[1];
         Check(Regex.IsMatch(id, "^[a-f0-9]{24}$") && Regex.IsMatch(hash, "^[a-f0-9]{64}$"));
-        string profile = args.Length == 6 ? Path.GetFullPath(args[5]) : null;
-        string dir = Path.Combine(Path.GetDirectoryName(exe), ".clips-update-" + id);
-        string next = Path.Combine(dir, "next.exe"), backup = Path.Combine(dir, "previous.exe");
-        string started = Path.Combine(dir, "started");
+        var size = long.Parse(args[2]);
         var version = new Version(args[3]);
-        var installed = VersionOf(exe);
-        Check(version > installed && Digest(next) == hash && VersionOf(next) == version);
-        Check(!File.Exists(backup) && !File.Exists(started));
-
-        using (var app = Process.GetProcessById(int.Parse(args[4]))) {
-            Console.WriteLine("READY");
-            Console.Out.Flush();
-            if (!app.WaitForExit(60000)) { Clean(dir); return 2; }
-        }
-
+        var folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, id);
+        var setup = Path.Combine(folder, "LiveChatCCB-Clips-Setup.exe");
+        bool ready = false;
         try {
-            Check(VersionOf(exe) == installed && Digest(next) == hash);
-            Swap(next, exe, backup);
-            Check(Digest(exe) == hash);
-            using (var launched = Launch(exe, id, profile)) {
-                // The new client signals that its control page finished loading.
-                for (int i = 0; i < 450; i++) {
-                    if (File.Exists(started)) {
-                        try { File.Delete(backup); } catch { }
-                        Clean(dir);
-                        return 0;
-                    }
-                    if (launched.WaitForExit(200)) throw new IOException();
+            // Keep the verified file open without write or delete sharing until
+            // NSIS has opened it. The running app stays open on preflight errors.
+            using (var stream = File.OpenRead(setup))
+            using (var app = Process.GetProcessById(int.Parse(args[4]))) {
+                Check(size > 0 && stream.Length == size);
+                using (var sha = SHA256.Create()) {
+                    Check(BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant() == hash);
                 }
-                // A slow but live client must not be killed. Leave its backup intact.
-                return 3;
+                string exe = app.MainModule.FileName;
+                var installed = VersionOf(exe, false);
+                Check(version > installed && VersionOf(setup, true) == version);
+                Console.WriteLine("READY");
+                Console.Out.Flush();
+                ready = true;
+                Check(app.WaitForExit(60000));
+                Check(VersionOf(exe, false) == installed);
+                using (var process = Process.Start(new ProcessStartInfo(setup) {
+                    Arguments = "/S --updated --force-run",
+                    UseShellExecute = false,
+                    WorkingDirectory = folder,
+                })) {
+                    Check(process != null);
+                    process.WaitForExit();
+                    Check(process.ExitCode == 0 && VersionOf(exe, false) == version);
+                }
             }
+            return 0;
         } catch {
-            try {
-                if (File.Exists(backup)) {
-                    if (File.Exists(exe)) File.Replace(backup, exe, null);
-                    else File.Move(backup, exe);
-                }
-                Check(VersionOf(exe) == installed);
-                Clean(dir);
-                Launch(exe, null, profile).Dispose();
-                MessageBox.Show("Mise à jour interrompue. Clips a relancé la version précédente.",
+            if (ready) {
+                MessageBox.Show("La mise à jour de Clips n’a pas abouti. Relance Clips depuis le menu Démarrer. " +
+                    "Si nécessaire, réinstalle la dernière version depuis GitHub.",
                     Product, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            } catch {
-                MessageBox.Show("Impossible de relancer Clips. Vérifie le fichier " + exe +
-                    ".\nDossier de récupération\n" + dir, Product, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-            return 4;
+            return 1;
+        } finally {
+            // Only delete this update's exact file and its empty directory.
+            try { File.Delete(setup); Directory.Delete(folder); } catch { }
         }
     }
 
     static int Main(string[] args) {
-        // Before READY the current client is still open and reports the error in its own UI.
         try { return Run(args); } catch { return 1; }
     }
 }

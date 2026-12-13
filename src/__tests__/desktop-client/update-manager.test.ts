@@ -15,7 +15,7 @@ function fixture(supported = true) {
   return { manager: createUpdateManager(supported, actions), ...actions };
 }
 
-describe('portable updates', () => {
+describe('installed client updates', () => {
   it('only offers a version and waits for an explicit confirmation of that exact version', async () => {
     const { manager, prepare, quit } = fixture();
     await manager.confirm(release.version);

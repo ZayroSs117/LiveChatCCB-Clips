@@ -166,6 +166,13 @@ describe('isPresenceArray', () => {
 });
 
 describe('normalizeSettings', () => {
+  it('only enables software rendering for an explicit boolean true', () => {
+    expect(normalizeSettings({}).softwareRendering).toBe(false);
+    expect(normalizeSettings({ softwareRendering: 'true' } as never).softwareRendering).toBe(false);
+    expect(normalizeSettings({ softwareRendering: false }).softwareRendering).toBe(false);
+    expect(normalizeSettings({ softwareRendering: true }).softwareRendering).toBe(true);
+  });
+
   it('uses DEFAULT_BACKEND_URL when backendUrl is empty', () => {
     expect(normalizeSettings({}).backendUrl).toBe(DEFAULT_BACKEND_URL);
   });

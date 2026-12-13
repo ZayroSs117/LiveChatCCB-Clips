@@ -103,7 +103,21 @@ describe('resolveWithinDir — extension allow-list', () => {
 });
 
 describe('ClientRoutes — static assets', () => {
+  it('keeps script and stylesheet source out of the overlay document', async () => {
+    const app = Fastify({ logger: false });
+    await app.register(ClientRoutes() as never);
+    const res = await app.inject({ method: 'GET', url: '/' });
+    await app.close();
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('src="./overlay.js"');
+    expect(res.body).toContain('href="./overlay.css"');
+    expect(res.body).not.toMatch(/<style\b|<script\b[^>]*>\s*[^<\s]|cdn\.tailwindcss\.com/i);
+  });
+
   it.each([
+    ['/overlay.js', 'application/javascript'],
+    ['/overlay.css', 'text/css'],
     ['/vidstack.js', 'application/javascript'],
     ['/playerVolume.js', 'application/javascript'],
     ['/vidstack.theme.css', 'text/css'],

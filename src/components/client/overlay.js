@@ -1,0 +1,637 @@
+import { clampVolume, buildPlayerOptions, setInitialPlayerVolume, applyPlayerVolume, volumeFromUrlParams } from './playerVolume.js';
+import { parseYouTubeUrl } from './youtubeClip.js';
+import { playYouTubeClip } from './youtubePlayback.js';
+
+const overlayStage = document.getElementById('overlay-stage');
+const overlayShell = document.getElementById('overlay-shell');
+const emptyState = document.getElementById('empty-state');
+const disappearBtn = document.getElementById('disappear');
+
+// Check if we are running in the desktop client
+const urlParams = new URLSearchParams(globalThis.location.search);
+const isDesktop = urlParams.get('client') === 'desktop';
+
+function fitDesktopContent() {
+  const width = overlayShell.offsetWidth;
+  const height = overlayShell.offsetHeight;
+  if (!width || !height) return;
+  // Keep the 24 px inset on each side when the display limits the native window.
+  const ratio = Math.min(1, Math.max(1, innerWidth - 48) / width, Math.max(1, innerHeight - 48) / height);
+  overlayShell.style.transform = ratio < 1 ? 'scale(' + ratio + ')' : '';
+}
+
+if (isDesktop) {
+  document.documentElement.dataset.desktop = '';
+  new ResizeObserver(fitDesktopContent).observe(overlayShell);
+  window.addEventListener('resize', fitDesktopContent);
+}
+
+let desktopVisible = false;
+function syncDesktopVisibility() {
+  if (!isDesktop) return;
+  const visible = overlayStage.style.opacity === '1' && (
+    document.getElementById('message-block').childElementCount > 0 ||
+    document.getElementById('author-block').style.display === 'inline-flex' ||
+    document.getElementById('message-text').style.display === 'block'
+  );
+  if (desktopVisible === visible) return;
+  desktopVisible = visible;
+  window.livechatOverlay?.setContentVisible?.(visible);
+}
+
+if (disappearBtn) {
+  disappearBtn.addEventListener('click', () => {
+    disappearBtn.style.display = 'none';
+  });
+}
+
+// Volume control — stores current level so new players inherit it.
+// Electron overlay sets it via __setVolume; OBS/browser uses the ?volume= URL param.
+var currentVolume = volumeFromUrlParams(globalThis.location.search);
+let activeYouTube = null;
+
+globalThis.__setVolume = function(vol) {
+  currentVolume = clampVolume(vol);
+  activeYouTube?.setVolume(currentVolume);
+  // Only update plain <audio> elements (overlay); Vidstack <video> is controlled via player.volume below
+  document.querySelectorAll('audio').forEach(function(el) {
+    el.volume = currentVolume;
+    el.muted = currentVolume === 0;
+  });
+  var player = document.querySelector('media-player');
+  applyPlayerVolume(player, currentVolume);
+  // can-play mutes the player at volume 0 — unmute it when the volume goes back up
+  if (player) player.muted = currentVolume === 0;
+};
+
+// Queue system
+var messageQueue = [];
+var isPlaying = false;
+var finishToken = 0;
+var displayTimeout = null;
+var pendingDisplayTimeout = null;
+
+function onContentDone(token) {
+  if (token !== finishToken) return;
+  isPlaying = false;
+  if (displayTimeout) { clearTimeout(displayTimeout); displayTimeout = null; }
+  playNext();
+}
+
+function clearDisplay() {
+  activeYouTube?.destroy();
+  activeYouTube = null;
+  var el = document.getElementById('message-block');
+  var ab = document.getElementById('author-block');
+  var mt = document.getElementById('message-text');
+  var au = document.getElementById('message-audio');
+  if (el) el.replaceChildren();
+  if (ab) ab.style.display = 'none';
+  if (mt) mt.style.display = 'none';
+  if (au) { au.pause(); au.remove(); }
+  if (!isDesktop) emptyState.style.display = 'block';
+  // A queued message can replace this one synchronously. Avoid flashing the window.
+  else queueMicrotask(syncDesktopVisibility);
+}
+
+function hideOverlay() {
+  stopPlayback();
+  if (overlayStage) overlayStage.style.opacity = '0';
+}
+
+function showOverlay() {
+  if (overlayStage) overlayStage.style.opacity = '1';
+  syncDesktopVisibility();
+}
+
+function playNext() {
+  if (messageQueue.length === 0) {
+    clearDisplay();
+    return;
+  }
+  isPlaying = true;
+  displayMessage(messageQueue.shift());
+}
+
+function enqueueMessage(message) {
+  if (isPlaying || messageQueue.length > 0) {
+    messageQueue.push(message);
+  } else {
+    isPlaying = true;
+    displayMessage(message);
+  }
+}
+
+// Real-time custom width and flex alignment setup
+globalThis.__updateLayoutSettings = function(size, position) {
+  const scaleVal = Number(size) / 960;
+  document.documentElement.style.setProperty('--scale', scaleVal);
+  document.documentElement.style.setProperty('--overlay-size', `${size}px`);
+
+  if (overlayStage) {
+    if (isDesktop) {
+      const [vertical, horizontal = 'center'] = position.split('-');
+      overlayShell.style.transformOrigin = horizontal + ' ' + vertical;
+    }
+    overlayStage.style.alignItems = '';
+    overlayStage.style.justifyContent = '';
+    overlayStage.style.padding = '24px';
+
+    if (position === 'top-left') {
+      overlayStage.style.alignItems = 'flex-start';
+      overlayStage.style.justifyContent = 'flex-start';
+    } else if (position === 'top-center') {
+      overlayStage.style.alignItems = 'flex-start';
+      overlayStage.style.justifyContent = 'center';
+    } else if (position === 'top-right') {
+      overlayStage.style.alignItems = 'flex-start';
+      overlayStage.style.justifyContent = 'flex-end';
+    } else if (position === 'center-left') {
+      overlayStage.style.alignItems = 'center';
+      overlayStage.style.justifyContent = 'flex-start';
+    } else if (position === 'center-right') {
+      overlayStage.style.alignItems = 'center';
+      overlayStage.style.justifyContent = 'flex-end';
+    } else if (position === 'bottom-left') {
+      overlayStage.style.alignItems = 'flex-end';
+      overlayStage.style.justifyContent = 'flex-start';
+    } else if (position === 'bottom-center') {
+      overlayStage.style.alignItems = 'flex-end';
+      overlayStage.style.justifyContent = 'center';
+    } else if (position === 'bottom-right') {
+      overlayStage.style.alignItems = 'flex-end';
+      overlayStage.style.justifyContent = 'flex-end';
+    } else {
+      overlayStage.style.alignItems = 'center';
+      overlayStage.style.justifyContent = 'center';
+    }
+  }
+};
+
+// Drops the current media and everything queued behind it.
+function stopPlayback() {
+  if (pendingDisplayTimeout) { clearTimeout(pendingDisplayTimeout); pendingDisplayTimeout = null; }
+  messageQueue = [];
+  isPlaying = false;
+  finishToken++;
+  if (displayTimeout) { clearTimeout(displayTimeout); displayTimeout = null; }
+  clearDisplay();
+}
+
+// Mock media formats testing
+globalThis.__triggerTestFormat = function(format) {
+  if (format === 'stop') {
+    stopPlayback();
+    return;
+  }
+
+  let mediaUrl = '';
+  let mediaType = 'image/svg+xml';
+  let isShort = false;
+
+  if (format === 'landscape') {
+    mediaUrl = '/client/img/landscape.svg';
+  } else if (format === 'square') {
+    mediaUrl = '/client/img/square.svg';
+  } else if (format === 'portrait') {
+    mediaUrl = '/client/img/portrait.svg';
+    isShort = true;
+  }
+
+  const mockMessage = {
+    author: 'Utilisateur Test',
+    authorImage: 'https://archive.org/download/discordprofilepictures/discordblue.png',
+    duration: 999999, // Set high duration so test remains active until closed
+    content: JSON.stringify({
+      text: `Test de format : ${format.toUpperCase()}`,
+      mediaContentType: mediaType,
+      url: mediaUrl,
+      mediaIsShort: isShort
+    })
+  };
+
+  displayMessage(mockMessage);
+};
+
+// Apply initial size/position from URL params
+const sizeParam = urlParams.get('size') || '960';
+const posParam = urlParams.get('position') || 'center';
+globalThis.__updateLayoutSettings(sizeParam, posParam);
+
+function generateImg(src) {
+  var img = document.createElement('img');
+  img.id = 'message-img';
+  img.alt = '';
+  img.src = src;
+  return img;
+}
+
+function extractEmbedUrl(originalUrl, contentType) {
+  if (!originalUrl) return null;
+  if (contentType === 'video/tiktok') {
+    var videoId = /\/video\/(\d+)/.exec(originalUrl);
+    if (videoId) return 'https://www.tiktok.com/embed/v2/' + videoId[1] + '?autoplay=1&muted=1&loop=1';
+  } else if (contentType === 'video/twitter') {
+    var tweetId = /\/status\/(\d+)/.exec(originalUrl);
+    if (tweetId) return 'https://platform.twitter.com/embed/Tweet.html?id=' + tweetId[1] + '&theme=dark&dnt=true';
+  }
+  return null;
+}
+
+function generateIframe(originalUrl, contentType) {
+  var embedUrl = extractEmbedUrl(originalUrl, contentType);
+  if (!embedUrl) return null;
+  var wrapper = document.createElement('div');
+  wrapper.id = 'message-iframe-wrapper';
+  var iframe = document.createElement('iframe');
+  iframe.id = 'message-iframe';
+  iframe.allow = 'autoplay; encrypted-media';
+  iframe.src = embedUrl;
+  wrapper.appendChild(iframe);
+  return wrapper;
+}
+
+function generateAudioVideo(src, mediaIsShort, onDone, muteVideo) {
+  var wrapper = document.createElement('div');
+  wrapper.id = 'message-player';
+  if (mediaIsShort) wrapper.classList.add('is-short');
+
+  setTimeout(() => {
+    if (!wrapper.isConnected) return;
+    if (muteVideo) {
+      // When an audio overlay is active, bypass VidstackPlayer entirely:
+      // Vidstack re-applies its own muted/volume state on can-play. A native
+      // <video muted> attribute is browser-enforced and cannot be cleared by
+      // library internals.
+      var video = document.createElement('video');
+      video.setAttribute('muted', '');
+      video.muted = true;
+      video.volume = 0;
+      video.autoplay = true;
+      video.playsInline = true;
+      video.crossOrigin = 'anonymous';
+      video.src = src;
+      // Re-enforce muting if anything attempts to change volume/muted state
+      video.addEventListener('volumechange', function() {
+        if (!video.muted || video.volume > 0) { video.muted = true; video.volume = 0; }
+      });
+      video.addEventListener('loadedmetadata', function() {
+        if (video.videoWidth && video.videoHeight && video.videoHeight > video.videoWidth) {
+          var pw = document.getElementById('message-player');
+          if (pw) pw.classList.add('is-short');
+        }
+      });
+      video.addEventListener('ended', function() { if (onDone) onDone(); });
+      video.play().catch(function() {});
+      wrapper.appendChild(video);
+    } else {
+      (async () => {
+        // Keep the socket and the YouTube timeline usable if a Vidstack CDN is down.
+        const { VidstackPlayer, VidstackPlayerLayout } = await import('./vidstack.js');
+        if (!wrapper.isConnected) return;
+        setInitialPlayerVolume(wrapper, currentVolume);
+        await VidstackPlayer.create({
+          ...buildPlayerOptions({ src, layout: new VidstackPlayerLayout({}) }),
+          logLevel: 'debug',
+        });
+
+        const player = document.querySelector('media-player');
+
+        // Defense-in-depth: for fast-loading/cached content can-play may fire
+        // during create(). The player is then silently autoplaying — apply volume
+        // and unmute immediately so audio does not stay silent.
+        try {
+          applyPlayerVolume(player, currentVolume);
+          player.muted = currentVolume === 0;
+        } catch { /* provider not yet attached — can-play listener handles it */ }
+
+        // Adjust player aspect-ratio to the video's real dimensions
+        player.addEventListener('loaded-metadata', () => {
+          const videoEl = player.querySelector('video');
+          if (!videoEl) return;
+          if (videoEl.videoWidth && videoEl.videoHeight) {
+            const { videoWidth, videoHeight } = videoEl;
+            player.style.setProperty('aspect-ratio', `${videoWidth} / ${videoHeight}`, 'important');
+            if (videoHeight > videoWidth) {
+              const playerWrapper = document.getElementById('message-player');
+              if (playerWrapper) playerWrapper.classList.add('is-short');
+            }
+          }
+        });
+
+        // When video ends, advance the queue
+        player.addEventListener('ended', () => {
+          console.debug('Video ended');
+          if (onDone) onDone();
+        });
+
+        // On load error (CDN 4xx/5xx, network failure, etc.) skip immediately
+        player.addEventListener('error', (event) => {
+          console.warn('[VidstackPlayer] Load error — skipping:', event);
+          if (onDone) onDone();
+        });
+
+        player.addEventListener(
+          'can-play',
+          async () => {
+            applyPlayerVolume(player, currentVolume);
+            player.muted = currentVolume === 0;
+            try {
+              await player.play();
+            } catch (e) {
+              console.warn('Autoplay blocked:', e);
+              if (disappearBtn && !isDesktop && e?.name === 'NotAllowedError') disappearBtn.style.display = 'block';
+            }
+          },
+          { once: true },
+        );
+      })().catch((err) => {
+        console.warn('[VidstackPlayer] Cannot initialise player:', err);
+        onDone();
+      });
+    }
+  }, 100);
+
+  return wrapper;
+}
+
+function displayAuthor(authorUsername, authorPictureURL) {
+  var elementBlock = document.getElementById('author-block');
+  var elementUsername = document.getElementById('author-username');
+  var elementImg = document.getElementById('author-img');
+
+  elementBlock.style.display = 'none';
+  elementUsername.textContent = authorUsername || '';
+  elementImg.src = authorPictureURL || 'https://archive.org/download/discordprofilepictures/discordblue.png';
+
+  if (authorUsername || authorPictureURL) {
+    elementBlock.style.display = 'inline-flex';
+  }
+}
+
+function displayText(text) {
+  var element = document.getElementById('message-text');
+  element.style.display = 'none';
+
+  if (text) {
+    element.textContent = text;
+    element.style.display = 'block';
+  }
+}
+
+var serverClockOffset = null;
+var pendingDisplayTimeout;
+var syncSampleCount = 0;
+var syncSampleTotal = 0;
+
+function displayContent(data, duration, onDone) {
+  var element = document.getElementById('message-block');
+  emptyState.style.display = 'none';
+
+  const youtube = data.mediaContentType === 'video/youtube' && parseYouTubeUrl(data.url);
+  const isClip = youtube && (youtube.start > 0 || youtube.end !== null);
+  let audioEl;
+  if (data.audioUrl) {
+    audioEl = document.createElement('audio');
+    audioEl.id = 'message-audio';
+    audioEl.src = data.audioUrl;
+    audioEl.style.display = 'none';
+    audioEl.volume = currentVolume;
+    audioEl.muted = currentVolume === 0;
+    document.body.appendChild(audioEl);
+    if (!isClip) audioEl.play().catch(function() {});
+  }
+
+  if (isClip) {
+    const container = document.createElement('div');
+    container.id = 'message-iframe-wrapper';
+    if (youtube.isShort || data.mediaIsShort) container.classList.add('is-short');
+    element.appendChild(container);
+    activeYouTube = playYouTubeClip(container, youtube, {
+      volume: currentVolume,
+      duration,
+      muteVideo: !!audioEl,
+      onStart: () => audioEl?.play().catch(() => {}),
+      onBlocked: () => {
+        if (disappearBtn && !isDesktop) disappearBtn.style.display = 'block';
+      },
+      onDone,
+    });
+    return;
+  }
+
+  if (data.mediaContentType) {
+    if (!data.url) { onDone(); return; }
+    if (data.mediaContentType.indexOf('image') === 0) {
+      element.appendChild(generateImg(data.url));
+    } else if (data.mediaContentType === 'video/tiktok' || data.mediaContentType === 'video/twitter') {
+      var iframeEl = generateIframe(data.url, data.mediaContentType);
+      if (iframeEl) element.appendChild(iframeEl);
+      // Duration is handled by the message timeout — no ended event from iframe
+    } else if (data.mediaContentType === 'video/youtube' && data.audioUrl) {
+      // YouTube + separate audio track: plain <video> can't play YouTube URLs,
+      // and Vidstack must be bypassed (it re-applies its own muted state on can-play).
+      // Use a muted YouTube iframe instead — duration timeout handles onDone.
+      if (youtube) {
+        var ytWrapper = document.createElement('div');
+        ytWrapper.id = 'message-iframe-wrapper';
+        if (youtube.isShort || data.mediaIsShort) ytWrapper.classList.add('is-short');
+        var ytIframe = document.createElement('iframe');
+        ytIframe.id = 'message-iframe';
+        ytIframe.allow = 'autoplay; encrypted-media';
+        ytIframe.src = 'https://www.youtube.com/embed/' + youtube.id + '?autoplay=1&mute=1&cc_load_policy=0';
+        ytWrapper.appendChild(ytIframe);
+        element.appendChild(ytWrapper);
+      }
+    } else {
+      // Mute video sound when a separate audio track is provided
+      element.appendChild(generateAudioVideo(data.url, data.mediaIsShort, onDone, !!data.audioUrl));
+    }
+  }
+}
+
+function getLocalTargetTime(serverTimestamp) {
+  if (serverClockOffset === null) {
+    return serverTimestamp;
+  }
+
+  return serverTimestamp - serverClockOffset;
+}
+
+function scheduleMessageDisplay(message) {
+  // Cancel any already-scheduled (but not yet displayed) item
+  if (pendingDisplayTimeout) { clearTimeout(pendingDisplayTimeout); pendingDisplayTimeout = null; }
+
+  var targetTime = getLocalTargetTime(message.displayAt || Date.now());
+  var delay = targetTime - Date.now();
+
+  pendingDisplayTimeout = setTimeout(() => {
+    pendingDisplayTimeout = null;
+    enqueueMessage(message);
+  }, Math.max(0, delay));
+}
+
+function displayMessage(message) {
+  console.debug('New message!', message);
+
+  finishToken++;
+  var myToken = finishToken;
+  if (displayTimeout) { clearTimeout(displayTimeout); displayTimeout = null; }
+
+  clearDisplay();
+
+  if (message.author || message.authorImage) {
+    displayAuthor(message.author, message.authorImage);
+  }
+
+  var data;
+  try {
+    data = JSON.parse(message.content || '{}');
+  } catch {
+    console.warn('[Client] Malformed message content, skipping.');
+    onContentDone(myToken);
+    return;
+  }
+
+  displayText(data.text);
+
+  function done() { onContentDone(myToken); }
+
+  displayContent(data, message.duration, done);
+  if (isDesktop) {
+    fitDesktopContent();
+    syncDesktopVisibility();
+  }
+
+  // The clip player counts from the first PLAYING event, after YouTube has loaded.
+  if (!activeYouTube && message.duration && myToken === finishToken && isPlaying) {
+    displayTimeout = setTimeout(done, message.duration * 1000 + 100);
+  }
+
+  if (!data.text && !data.mediaContentType && !data.audioUrl) {
+    if (!isDesktop) {
+      emptyState.style.display = 'block';
+    }
+  }
+}
+
+function syncServerClock(socket) {
+  var samplesLeft = 3;
+
+  var runSample = () => {
+    var clientSentAt = Date.now();
+
+    socket.emit('sync-time', clientSentAt, (response) => {
+      var roundTripTime = Date.now() - clientSentAt;
+      var estimatedOffset = response.serverNow - (clientSentAt + roundTripTime / 2);
+
+      syncSampleCount += 1;
+      syncSampleTotal += estimatedOffset;
+      serverClockOffset = syncSampleTotal / syncSampleCount;
+
+      samplesLeft -= 1;
+
+      if (samplesLeft > 0) {
+        setTimeout(runSample, 150);
+      }
+    });
+  };
+
+  runSample();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  var socket = io({
+    transports: ['websocket'],
+    reconnection: true,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 1000,
+    reconnectionAttempts: 999,
+  });
+
+  socket.on('connect', () => {
+    syncServerClock(socket);
+  });
+
+  socket.on('server:env', function (serverEnv) {
+    const guildId = urlParams.get('guildId');
+    const token = urlParams.get('token');
+    if (!guildId) return;
+    const roomId = serverEnv + ':messages-' + guildId;
+    const roomPayload = token ? { id: roomId, token } : roomId;
+    socket.emit('join-room', roomPayload);
+  });
+
+  socket.on('new-message', function (data) {
+    console.debug(data);
+    scheduleMessageDisplay(data);
+  });
+
+  socket.on('stop', function () {
+    console.debug('Media stopped!');
+    stopPlayback();
+  });
+
+  socket.on('set-volume', function (vol) {
+    if (typeof globalThis.__setVolume === 'function') globalThis.__setVolume(vol);
+  });
+
+  socket.on('presence:update', function (data) {
+    if (window.livechatOverlay && typeof window.livechatOverlay.reportPresence === 'function') {
+      window.livechatOverlay.reportPresence(data);
+    }
+  });
+
+  socket.on('userJoined', function (data) {
+    if (window.livechatOverlay && typeof window.livechatOverlay.reportUserJoined === 'function') {
+      window.livechatOverlay.reportUserJoined(data);
+    }
+  });
+
+  socket.on('userLeft', function (data) {
+    if (window.livechatOverlay && typeof window.livechatOverlay.reportUserLeft === 'function') {
+      window.livechatOverlay.reportUserLeft(data);
+    }
+  });
+
+  var lastKnownMaintenance = false;
+
+  socket.on('bot:offline', function () {
+    hideOverlay();
+  });
+
+  socket.on('server:status', function (data) {
+    if (typeof data.maintenance === 'boolean') lastKnownMaintenance = data.maintenance;
+    if (data.botOnline) {
+      showOverlay();
+    } else {
+      hideOverlay();
+    }
+    if (window.livechatOverlay && typeof window.livechatOverlay.reportServerStatus === 'function') {
+      window.livechatOverlay.reportServerStatus(data);
+    }
+  });
+
+  socket.on('server:maintenance', function (data) {
+    if (typeof data.maintenance === 'boolean') lastKnownMaintenance = data.maintenance;
+    if (window.livechatOverlay && typeof window.livechatOverlay.reportMaintenance === 'function') {
+      window.livechatOverlay.reportMaintenance(data);
+    }
+  });
+
+  socket.on('auth:error', function (data) {
+    console.warn('[Socket] auth:error:', data.message);
+    if (window.livechatOverlay && typeof window.livechatOverlay.reportAuthError === 'function') {
+      window.livechatOverlay.reportAuthError(data);
+    }
+  });
+
+  socket.on('disconnect', function () {
+    hideOverlay();
+    if (window.livechatOverlay && typeof window.livechatOverlay.reportServerStatus === 'function') {
+      window.livechatOverlay.reportServerStatus({ botOnline: false, maintenance: lastKnownMaintenance });
+    }
+  });
+
+  document.documentElement.dataset.overlayReady = 'clips';
+});

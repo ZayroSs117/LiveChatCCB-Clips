@@ -39,6 +39,7 @@ const elements = {
   autoConnect:      document.getElementById('autoConnect'),
   launchAtStartup:  document.getElementById('launchAtStartup'),
   startMinimized:   document.getElementById('startMinimized'),
+  softwareRendering: document.getElementById('softwareRendering'),
   testConnBtn:      document.getElementById('testConnBtn'),
   saveConfigBtn:    document.getElementById('saveConfigBtn'),
   testResultBox:    document.getElementById('testResultBox'),
@@ -70,6 +71,7 @@ function syncBaseSettingsToElements(settings) {
   elements.autoConnect.checked     = settings.autoConnect;
   elements.launchAtStartup.checked = settings.launchAtStartup;
   elements.startMinimized.checked  = settings.startMinimized;
+  elements.softwareRendering.checked = settings.softwareRendering;
 }
 
 // ── Server state (bot online / maintenance) ────────────────────────────────────
@@ -145,7 +147,7 @@ function renderStatus(status) {
     overlayBtnSpan.textContent             = "Désactiver l'overlay";
     elements.toggleOverlayBtn.className    = 'btn-overlay primary-toggle btn-active';
     elements.toggleOverlayBtn.disabled     = false;
-    elements.windowSummary.textContent     = 'Visible';
+    elements.windowSummary.textContent     = 'Prête';
     elements.testLandscapeBtn.disabled = false;
     elements.testSquareBtn.disabled    = false;
     elements.testPortraitBtn.disabled  = false;
@@ -224,6 +226,7 @@ function readFormValues() {
     autoConnect:     elements.autoConnect.checked,
     launchAtStartup: elements.launchAtStartup.checked,
     startMinimized:  elements.startMinimized.checked,
+    softwareRendering: elements.softwareRendering.checked,
     clickThrough:    true,
     localServerPort: Math.min(65535, Math.max(1024, Number(elements.localServerPort?.value) || 3001)),
   };
@@ -330,8 +333,8 @@ async function refreshUi() {
   populateDisplays(displays);
   elements.launchAtStartup.disabled = !settings.startupAvailable;
   elements.launchAtStartup.parentElement.title = settings.startupAvailable
-    ? 'Garde le fichier portable au même emplacement après avoir enregistré.'
-    : 'Disponible avec la version portable de Clips pour Windows.';
+    ? 'Ouvrir Clips à la connexion à Windows.'
+    : 'Disponible avec Clips installé sur Windows.';
 
   if (elements.appVersion) elements.appVersion.textContent = 'v' + version.replace('-clips.', '.');
 
@@ -609,11 +612,15 @@ function bindEvents() {
   elements.testConnBtn.addEventListener('click', testConnection);
   elements.saveConfigBtn.addEventListener('click', async () => {
     elements.saveConfigBtn.disabled = true;
+    const renderingChanged = elements.softwareRendering.checked !== (state.settings?.softwareRendering === true);
     try {
       await saveSettings();
-      showTestResult('success', 'Configuration enregistrée !');
+      showTestResult('success', renderingChanged
+        ? 'Réglage enregistré. Quitte et relance Clips.'
+        : 'Configuration enregistrée !');
     } catch (error) {
       elements.launchAtStartup.checked = state.settings.launchAtStartup;
+      elements.softwareRendering.checked = state.settings.softwareRendering;
       showTestResult('error', error.message.includes('Windows a refusé')
         ? 'Windows a refusé la modification du démarrage de Clips.'
         : 'Impossible d’enregistrer la configuration.');
@@ -745,7 +752,7 @@ function setupUpdates() {
       downloading: 'Téléchargement et vérification du fichier…',
       installing: 'Installation et redémarrage de Clips…',
       error: next.message || 'Impossible de terminer la mise à jour.',
-      unsupported: next.message || 'La mise à jour nécessite la version portable pour Windows.',
+      unsupported: next.message || 'La mise à jour nécessite Clips installé sur Windows.',
     };
     statusLine.dataset.status = status;
     statusLine.textContent = texts[status];

@@ -9,6 +9,7 @@ export type AppSettings = {
   overlayPosition: string;
   launchAtStartup: boolean;
   startMinimized: boolean;
+  softwareRendering: boolean;
   clientToken: string;
   localServerPort: number;
 };
@@ -33,6 +34,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   overlayPosition: 'center',
   launchAtStartup: false,
   startMinimized: false,
+  softwareRendering: false,
   clientToken: '',
   localServerPort: 3001,
 };
@@ -121,6 +123,7 @@ export function normalizeSettings(candidate: Partial<AppSettings> | undefined): 
     overlayPosition: OVERLAY_POSITION_ALLOWLIST.includes(rawPosition) ? rawPosition : DEFAULT_SETTINGS.overlayPosition,
     launchAtStartup: Boolean(candidate?.launchAtStartup ?? DEFAULT_SETTINGS.launchAtStartup),
     startMinimized: Boolean(candidate?.startMinimized ?? DEFAULT_SETTINGS.startMinimized),
+    softwareRendering: candidate?.softwareRendering === true,
     clientToken: candidate?.clientToken?.trim() || '',
     localServerPort: Number.isFinite(candidate?.localServerPort as number)
       ? Math.max(1024, Math.min(65535, Math.round(Number(candidate?.localServerPort))))

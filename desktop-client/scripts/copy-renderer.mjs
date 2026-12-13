@@ -35,7 +35,7 @@ const overlay = path.join(rootDir, 'dist', 'overlay');
 const editor = path.join(rootDir, 'dist', 'editor');
 await fs.mkdir(overlay, { recursive: true });
 await copyDirectory(path.join(rootDir, 'src', 'editor'), editor);
-for (const name of ['client.html', 'youtubeClip.js', 'youtubePlayback.js', 'playerVolume.js',
+for (const name of ['client.html', 'overlay.css', 'overlay.js', 'youtubeClip.js', 'youtubePlayback.js', 'playerVolume.js',
   'vidstack.js', 'vidstack.theme.css', 'vidstack.video.css']) {
   await fs.copyFile(path.join(clientDir, name), path.join(overlay, name));
 }

@@ -32,17 +32,17 @@ pnpm run dev
 npm run dist
 ```
 
-La commande produit `release/LiveChatCCB-Clips.exe`, exécutable portable non signé. Pour obtenir le dossier de l’application sans le lanceur portable, utilise `npm run pack`.
+La commande produit `release/LiveChatCCB-Clips-Setup.exe`, un installateur NSIS non signé pour le compte Windows actuel. Pour obtenir le dossier de l’application sans installateur, utilise `npm run pack`.
 
-Le packaging Windows compile `scripts/ClipsUpdate.cs` avec le compilateur .NET Framework 4 de Windows x64, puis inclut l’utilitaire dans l’application. Le mode développement et le dossier décompressé ne modifient aucun exécutable au démarrage.
+Le packaging Windows compile `scripts/ClipsUpdate.cs` avec le compilateur .NET Framework 4 de Windows x64, puis inclut l’utilitaire dans l’application. L’installation utilise le dossier `livechat-ccb-clips` dans les programmes de l’utilisateur. Le nom du paquet Electron reste inchangé pour retrouver le profil existant et ses réglages chiffrés.
 
 ### Publication d’une mise à jour
 
 1. Incrémente la version de `desktop-client/package.json`. Par exemple, `1.3.6-clips.7` correspond au tag `clips-1.3.6.7`.
-2. Construis l’exécutable sous Windows avec `npm run dist`. Teste cette version, puis joins `LiveChatCCB-Clips.exe` à la version GitHub avant de la publier comme dernière version stable de `ZayroSs117/LiveChatCCB-Clips`.
+2. Construis l’installateur sous Windows avec `npm run dist`. Teste cette version, puis joins `LiveChatCCB-Clips-Setup.exe` à la version GitHub avant de la publier comme dernière version stable de `ZayroSs117/LiveChatCCB-Clips`.
 3. Vérifie que l’API publique de GitHub indique l’état `uploaded`, le nombre d’octets et le champ `digest` au format SHA-256 pour ce fichier. Le client exige les trois informations et l’URL exacte du fichier sur ce dépôt. Il ignore les brouillons, préversions et versions antérieures.
 
-Après confirmation, le client enregistre le téléchargement dans un dossier temporaire voisin de l’exécutable et vérifie son intégrité. L’utilitaire contrôle aussi le nom du produit et la version, attend la fermeture de Clips, puis remplace le lanceur portable. Il garde l’ancienne copie jusqu’à ce que la nouvelle fenêtre soit chargée. Si la nouvelle version quitte prématurément, il tente de restaurer la précédente. L’empreinte fournie par GitHub repose sur la confiance accordée au dépôt et ne constitue pas une signature de l’éditeur.
+Après confirmation, le client enregistre l’installateur dans un dossier temporaire du profil et vérifie son intégrité. L’utilitaire contrôle le nom du produit et sa version, attend la fermeture de Clips, puis lance la mise à jour NSIS et vérifie la version installée. En cas d’échec, relance l’installateur depuis la page GitHub. L’empreinte fournie par GitHub repose sur la confiance accordée au dépôt et ne constitue pas une signature de l’éditeur.
 
 ## Réglages attendus
 

@@ -13,17 +13,20 @@ import {
   Tray,
 } from 'electron';
 import { openClipEditor } from './clip-editor';
+import { overlayBounds } from './overlay-bounds';
 import { windowsStartup } from './windows-startup';
 import { checkForUpdate } from './github-updates';
 import { createUpdateManager } from './update-manager';
-import { acknowledgeRestart, prepareUpdate } from './portable-update';
+import { prepareUpdate } from './installed-update';
 import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { initLogger, log } from './logger';
 import {
   assertHttpUrl,
+  clampOverlaySize,
   clampVolume,
   errMessage,
   isPresenceArray,
@@ -56,12 +59,12 @@ let isQuitting = false;
 let statusType: OverlayStatusType = 'idle';
 let statusMessage = 'Prêt';
 let settings = { ...DEFAULT_SETTINGS };
-const startup = windowsStartup(app, process.platform, process.env.PORTABLE_EXECUTABLE_FILE);
-const launcher = startup ? process.env.PORTABLE_EXECUTABLE_FILE : undefined;
+if (process.platform === 'win32') app.setAppUserModelId('fr.livechat.ccb.clips');
+const startup = windowsStartup(app, process.platform, process.execPath);
 const controlFile = path.join(__dirname, 'renderer', 'index.html');
-const updates = createUpdateManager(Boolean(launcher), {
+const updates = createUpdateManager(Boolean(startup), {
   check: () => checkForUpdate(app.getVersion()),
-  prepare: release => prepareUpdate(release, launcher!, app.getPath('userData'), app.commandLine.hasSwitch('user-data-dir')),
+  prepare: release => prepareUpdate(release, app.getPath('userData')),
   notify: state => {
     if (controlWindow && !controlWindow.isDestroyed()) controlWindow.webContents.send('update:state', state);
   },
@@ -80,6 +83,19 @@ let lastServerStatus: { botOnline: boolean; maintenance: boolean } | null = null
 function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings-clips.json');
 }
+
+// Electron requires this decision before app.ready. Leave token decryption
+// and all other settings to the asynchronous load after ready.
+function useSoftwareRendering(): boolean {
+  try {
+    return JSON.parse(readFileSync(getSettingsPath(), 'utf8'))?.softwareRendering === true;
+  } catch {
+    return false;
+  }
+}
+
+const softwareRendering = useSoftwareRendering();
+if (softwareRendering) app.disableHardwareAcceleration();
 
 const ENCRYPTED_PREFIX = 'enc1:';
 
@@ -141,6 +157,7 @@ function handleRemoteStatus(event: RemoteStatusEvent) {
   // A rejected token never fixes itself: keep the status red until the user pastes a new one.
   if (event.type === 'auth_error' && event.tokenRejected) {
     tokenRejected = true;
+    overlayWindow?.hide();
     updateStatus('error', 'Token invalide — refais /client sur Discord et colle le nouveau token');
   }
 }
@@ -186,16 +203,13 @@ async function saveSettingsToDisk() {
   await fs.writeFile(getSettingsPath(), `${JSON.stringify(toWrite, null, 2)}\n`, 'utf-8');
 }
 
-function applyOverlayPlacement() {
-  if (!overlayWindow) {
-    return;
-  }
+function getOverlayBounds() {
+  return overlayBounds(getSelectedDisplay().bounds, settings.overlaySize, settings.overlayPosition);
+}
 
-  const display = getSelectedDisplay();
-  overlayWindow.setBounds(display.bounds, false);
-  overlayWindow.setIgnoreMouseEvents(true); // Always ignore mouse events to ensure click-through
-  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-  overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+function applyOverlayPlacement() {
+  if (!overlayWindow) return;
+  overlayWindow.setBounds(getOverlayBounds(), false);
 }
 
 async function applyMediaVolume() {
@@ -289,7 +303,6 @@ function createControlWindow() {
   controlWindow.webContents.on('will-navigate', event => event.preventDefault());
   controlWindow.webContents.once('did-finish-load', () => {
     log.info('control window ready');
-    if (launcher) void acknowledgeRestart(launcher).catch(() => log.warn('update: restart confirmation failed'));
   });
   controlWindow.loadFile(controlFile);
 
@@ -321,6 +334,7 @@ function cancelOverlayRetry() {
 // Network not ready at Windows startup, a deploy, a Cloudflare error page: reload until the page answers 200.
 function scheduleOverlayRetry(reason: string) {
   if (!overlayWindow || overlayRetryTimer) return;
+  overlayWindow.hide();
   const delay = overlayRetryDelayMs(overlayRetryAttempt);
   overlayRetryAttempt += 1;
   updateStatus('error', `${reason} — nouvel essai dans ${Math.round(delay / 1000)} s`);
@@ -332,6 +346,7 @@ function scheduleOverlayRetry(reason: string) {
 
 function reloadOverlay() {
   if (!overlayWindow) return;
+  overlayWindow.hide();
   updateStatus('loading', `Connexion à ${settings.backendUrl}`);
   overlayHttpStatus = 0;
   overlayWindow.loadURL(getOverlayUrl()).catch(() => undefined);
@@ -349,13 +364,8 @@ function destroyOverlayWindow() {
 }
 
 function createOverlayWindow() {
-  const display = getSelectedDisplay();
-
-  overlayWindow = new BrowserWindow({
-    x: display.bounds.x,
-    y: display.bounds.y,
-    width: display.bounds.width,
-    height: display.bounds.height,
+  const win = new BrowserWindow({
+    ...getOverlayBounds(),
     show: false,
     frame: false,
     thickFrame: false,
@@ -371,6 +381,7 @@ function createOverlayWindow() {
     title: 'LiveChat overlay',
     webPreferences: {
       preload: path.join(__dirname, 'overlay-preload.js'),
+      partition: 'clips-overlay',
       backgroundThrottling: false,
       nodeIntegration: false,
       contextIsolation: true,
@@ -378,39 +389,95 @@ function createOverlayWindow() {
     },
   });
 
-  overlayWindow.webContents.setUserAgent(
-    overlayWindow.webContents.getUserAgent().replace(/ Electron\/[\d.]+/, ''),
+  overlayWindow = win;
+  win.setIgnoreMouseEvents(true);
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  const contents = win.webContents;
+  contents.setUserAgent(
+    contents.getUserAgent().replace(/ Electron\/[\d.]+/, ''),
   );
 
+  // The socket stays connected while hidden. Never expose a loading page,
+  // an error response, or an empty transparent surface above the game.
+  let generation = 0;
+  let ready = false;
+  let hasContent = false;
+  function resetPage() {
+    generation++;
+    ready = false;
+    hasContent = false;
+    win.hide();
+  }
+  function refreshVisibility() {
+    if (win !== overlayWindow || win.isDestroyed()) return;
+    if (ready && hasContent && !tokenRejected) {
+      if (!win.isVisible()) win.showInactive();
+    } else if (win.isVisible()) {
+      win.hide();
+    }
+  }
+  contents.ipc.on('overlay:content-visible', (event, visible: unknown) => {
+    if (event.senderFrame !== contents.mainFrame) return;
+    hasContent = visible === true;
+    refreshVisibility();
+  });
+  contents.on('did-start-navigation', event => {
+    if (event.isMainFrame && !event.isSameDocument) resetPage();
+  });
+  contents.on('render-process-gone', (_event, details) => {
+    if (win !== overlayWindow || win.isDestroyed()) return;
+    resetPage();
+    scheduleOverlayRetry(`Lecteur interrompu (${details.reason})`);
+  });
+
   // The overlay page's own socket is invisible otherwise: Chromium reports failed scripts and WebSockets here.
-  overlayWindow.webContents.on('console-message', (_event, level, message, line) => {
+  contents.on('console-message', (_event, level, message, line) => {
     if (level >= 2) log.warn(`overlay console (line ${line}): ${message}`);
   });
 
-  overlayWindow.webContents.on('did-navigate', (_event, _url, httpResponseCode) => {
+  contents.on('did-navigate', (_event, _url, httpResponseCode) => {
     overlayHttpStatus = httpResponseCode;
   });
 
-  overlayWindow.webContents.on('did-finish-load', async () => {
+  contents.on('did-finish-load', async () => {
+    const navigation = generation;
+    const current = () => win === overlayWindow && !win.isDestroyed() && generation === navigation;
+    if (!current()) return;
     if (overlayHttpStatus !== 200) {
       scheduleOverlayRetry(`Le serveur a répondu ${overlayHttpStatus}`);
       return;
     }
-    overlayRetryAttempt = 0;
-    if (overlayWindow) {
-      await overlayWindow.webContents.insertCSS(`
-        #disappear, #empty-state {
-          display: none !important;
-        }
-      `).catch(() => undefined);
+    if (!contents.getURL().startsWith(getLocalServerOrigin() + '/client?')) {
+      scheduleOverlayRetry('Page de lecture inattendue');
+      return;
     }
+    const valid = await contents.insertCSS(`
+      head, title, script, style, #disappear, #empty-state { display: none !important; }
+      html, body { background: transparent !important; }
+    `, { cssOrigin: 'user' }).then(() => contents.executeJavaScript(`
+      document.contentType === 'text/html' &&
+      document.documentElement.dataset.overlayReady === 'clips' &&
+      getComputedStyle(document.head).display === 'none' &&
+      getComputedStyle(document.getElementById('overlay-root')).position === 'fixed' &&
+      typeof window.__updateLayoutSettings === 'function'
+    `)).catch(() => false);
+    if (!current()) return;
+    if (valid !== true) {
+      scheduleOverlayRetry('Lecteur incomplet, affichage suspendu');
+      return;
+    }
+    cancelOverlayRetry();
+    overlayRetryAttempt = 0;
     await applyMediaVolume();
-    overlayWindow?.showInactive();
+    if (!current()) return;
+    ready = true;
+    refreshVisibility();
     if (!tokenRejected) updateStatus('connected', `Connecté à ${settings.guildId}`);
   });
 
-  overlayWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame) {
+  contents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (win !== overlayWindow || !isMainFrame) {
       return;
     }
 
@@ -419,20 +486,15 @@ function createOverlayWindow() {
     scheduleOverlayRetry(`Impossible de charger l'overlay (${errorCode}) ${errorDescription}`);
   });
 
-  overlayWindow.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith('http://localhost:')) {
-      e.preventDefault();
-    }
-  });
+  contents.on('will-navigate', event => event.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
 
-  overlayWindow.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-
-  overlayWindow.on('closed', () => {
+  win.on('closed', () => {
+    if (win !== overlayWindow) return;
     overlayWindow = null;
     lastServerStatus = null;
   });
-
-  applyOverlayPlacement();
 }
 
 async function connectOverlay() {
@@ -456,7 +518,7 @@ async function connectOverlay() {
 
   applyOverlayPlacement();
   updateStatus('loading', `Connexion à ${settings.backendUrl}`);
-  overlayWindow.showInactive();
+  overlayWindow.hide();
 
   if (!isLocalServerRunning) {
     try {
@@ -618,7 +680,9 @@ function registerIpc() {
   });
 
   ipcMain.handle('overlay:set-size', async (_event, nextSize: number) => {
-    settings.overlaySize = Math.min(3840, Math.max(100, Math.round(nextSize)));
+    if (!Number.isFinite(nextSize)) return settings.overlaySize;
+    settings.overlaySize = clampOverlaySize(nextSize);
+    applyOverlayPlacement();
     await saveSettingsToDisk();
     if (overlayWindow) {
       const js = `if (typeof window.__updateLayoutSettings === 'function') { window.__updateLayoutSettings(${settings.overlaySize}, '${settings.overlayPosition}'); }`;
@@ -629,7 +693,9 @@ function registerIpc() {
   });
 
   ipcMain.handle('overlay:preview-size', (_event, nextSize: number) => {
-    settings.overlaySize = Math.min(3840, Math.max(100, Math.round(nextSize)));
+    if (!Number.isFinite(nextSize)) return settings.overlaySize;
+    settings.overlaySize = clampOverlaySize(nextSize);
+    applyOverlayPlacement();
     if (overlayWindow) {
       const js = `if (typeof window.__updateLayoutSettings === 'function') { window.__updateLayoutSettings(${settings.overlaySize}, '${settings.overlayPosition}'); }`;
       overlayWindow.webContents.executeJavaScript(js).catch(() => undefined);
@@ -756,6 +822,10 @@ async function bootstrap() {
       ` backend=${settings.backendUrl} guild=${settings.guildId || 'none'} token=${settings.clientToken ? 'set' : 'missing'}`,
   );
   registerIpc();
+  log.info(`overlay rendering=${softwareRendering ? 'software' : 'default'}`);
+  screen.on('display-metrics-changed', applyOverlayPlacement);
+  screen.on('display-added', applyOverlayPlacement);
+  screen.on('display-removed', applyOverlayPlacement);
   powerMonitor.on('suspend', () => log.info('system suspend'));
   // After sleep the socket is often dead and the page stale: start over.
   powerMonitor.on('resume', () => {

@@ -3,7 +3,7 @@ import { open, unlink } from 'node:fs/promises';
 
 const REPO = 'ZayroSs117/LiveChatCCB-Clips';
 const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
-const EXE = 'LiveChatCCB-Clips.exe';
+const EXE = 'LiveChatCCB-Clips-Setup.exe';
 const CDN_HOSTS = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 const MAX_EXE_BYTES = 256 * 1024 * 1024;
 const MAX_METADATA_BYTES = 1024 * 1024;

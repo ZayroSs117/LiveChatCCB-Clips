@@ -11,6 +11,8 @@ const ALLOWED_IMG_EXT = /\.(svg|png|jpe?g|webp)$/i;
 const SAFE_FILENAME = /^[\w.-]+$/;
 
 const STATIC_ASSETS: Record<string, string> = {
+  'overlay.js': 'application/javascript',
+  'overlay.css': 'text/css',
   'vidstack.js': 'application/javascript',
   'playerVolume.js': 'application/javascript',
   'youtubeClip.js': 'application/javascript',

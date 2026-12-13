@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('livechatOverlay', {
+  setContentVisible: (visible: boolean) => {
+    ipcRenderer.send('overlay:content-visible', visible === true);
+  },
   reportPresence: (data: unknown) => {
     ipcRenderer.send('presence:update', data);
   },

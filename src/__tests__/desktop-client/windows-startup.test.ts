@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { windowsStartup } from '../../../desktop-client/src/windows-startup';
 
-const exe = 'C:\\Mes applis\\LiveChatCCB-Clips.exe';
+const exe = 'C:\\Mes applis\\livechat-ccb-clips\\LiveChatCCB Clips.exe';
 const name = 'LiveChatCCB Clips';
 const entry = { name, scope: 'user', enabled: true };
 
@@ -15,8 +15,8 @@ function fakeApp() {
   return { entries, getLoginItemSettings, setLoginItemSettings, isPackaged: true };
 }
 
-describe('Windows startup for the portable client', () => {
-  it('only registers the quoted portable path for the current user, not the extracted process', () => {
+describe('Windows startup for the installed client', () => {
+  it('registers the quoted installed executable only for the current user', () => {
     const app = fakeApp();
     const startup = windowsStartup(app as never, 'win32', exe)!;
     expect(startup.read()).toBe(false);
