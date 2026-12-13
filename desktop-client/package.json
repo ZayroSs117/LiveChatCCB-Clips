@@ -1,6 +1,6 @@
 {
   "name": "livechat-ccb-desktop",
-  "version": "1.3.6-clips.5",
+  "version": "1.3.6-clips.6",
   "private": false,
   "description": "LiveChatCCB Clips — extraits YouTube pour l’overlay Discord",
   "license": "SEE LICENSE IN dist/LICENSE-LiveChatCCB.txt",
@@ -15,8 +15,8 @@
     "build": "npm run build:renderer && npm run build:main",
     "build:main": "node scripts/build-main.mjs",
     "build:renderer": "node scripts/copy-renderer.mjs",
-    "dist": "npm run build && electron-builder --win portable --x64 --publish never",
-    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && node scripts/build-updater.mjs && electron-builder --win portable --x64 --publish never",
+    "pack": "npm run build && node scripts/build-updater.mjs && electron-builder --dir",
     "check": "tsc --noEmit"
   },
   "build": {

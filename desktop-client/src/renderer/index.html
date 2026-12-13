@@ -2,6 +2,7 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>LiveChatCCB Clips</title>
     <link rel="stylesheet" href="./styles.css" />
@@ -9,19 +10,21 @@
   <body>
 
     <!-- ── Update modal ──────────────────────────────────────────────────────── -->
-    <div id="updateModal" class="update-modal hidden" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+    <dialog id="updateModal" class="update-modal" aria-labelledby="updateModalTitle" aria-describedby="updateModalStatus">
       <div class="update-modal-card">
         <div class="update-modal-header">
-          <p class="update-modal-label">Mise à jour disponible</p>
+          <p class="update-modal-label">LiveChatCCB Clips</p>
           <h2 id="updateModalTitle"></h2>
+          <p id="updateModalSize"></p>
         </div>
-        <div id="updateModalNotes" class="update-modal-notes"></div>
+        <div id="updateModalNotes" class="update-modal-notes" tabindex="0" aria-label="Notes de version"></div>
+        <p id="updateModalStatus" role="status"></p>
         <div class="update-modal-actions">
-          <button id="updateModalClose" class="btn-ghost">Plus tard</button>
-          <button id="updateModalInstall" class="btn-cta">Redémarrer maintenant</button>
+          <button id="updateModalClose" class="btn-ghost" autofocus>Plus tard</button>
+          <button id="updateModalInstall" class="btn-cta">Mettre à jour et redémarrer</button>
         </div>
       </div>
-    </div>
+    </dialog>
 
     <div class="app-layout">
 
@@ -64,6 +67,15 @@
           </div>
 
           <p class="clip-credit">Version personnelle Clips · LiveChat CCB par Jerezouz<br>https://github.com/Jerezouz/LiveChatCaCaBox</p>
+
+          <section class="update-panel" aria-label="Mises à jour de Clips">
+            <p id="updateStatus" role="status">Recherche automatique au démarrage.</p>
+            <div class="update-panel-actions">
+              <button id="checkUpdatesBtn">Vérifier les mises à jour</button>
+              <button id="showUpdateBtn" class="hidden">Voir la mise à jour</button>
+            </div>
+          </section>
+
           <!-- Section CONTACT -->
           <p class="nav-section-label">CONTACT</p>
           <button class="btn-discord" id="discordSupportBtn" data-href="https://discord.gg/PU56ufhSqV">

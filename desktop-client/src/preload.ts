@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 // Type-only: erased by esbuild, so the sandboxed preload bundle stays free of utils.ts code.
 import type { AppSettings, PresenceEntry } from './utils';
+import type { UpdateState } from './update-manager';
 
 type UserJoinedPayload = { id: string; displayName: string; avatarUrl: string | null; connectedAt: number };
 
@@ -41,10 +42,13 @@ contextBridge.exposeInMainWorld('livechat', {
     ipcRenderer.on('overlay:settings-changed', listener);
     return () => ipcRenderer.removeListener('overlay:settings-changed', listener);
   },
-  onUpdateDownloaded: (callback: (info: { version: string; releaseNotes: string }) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, info: { version: string; releaseNotes: string }) => callback(info);
-    ipcRenderer.on('update:downloaded', listener);
-    return () => ipcRenderer.removeListener('update:downloaded', listener);
+  getUpdateState: () => ipcRenderer.invoke('update:state') as Promise<UpdateState>,
+  checkForUpdates: () => ipcRenderer.invoke('update:check') as Promise<UpdateState>,
+  installUpdate: (version: string) => ipcRenderer.invoke('update:install', version) as Promise<UpdateState>,
+  onUpdateState: (callback: (state: UpdateState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: UpdateState) => callback(state);
+    ipcRenderer.on('update:state', listener);
+    return () => ipcRenderer.removeListener('update:state', listener);
   },
   onPresence: (callback: (data: PresenceEntry[]) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PresenceEntry[]) => callback(data);
@@ -61,7 +65,6 @@ contextBridge.exposeInMainWorld('livechat', {
     ipcRenderer.on('presence:userLeft', listener);
     return () => ipcRenderer.removeListener('presence:userLeft', listener);
   },
-  installUpdate: () => ipcRenderer.invoke('update:install'),
   openExternal: (url: string) => ipcRenderer.invoke('app:open-external', url) as Promise<void>,
   openLogs: () => ipcRenderer.invoke('app:open-logs') as Promise<void>,
   copyToClipboard: (text: string) => ipcRenderer.invoke('clipboard:write', text) as Promise<void>,
@@ -92,7 +95,7 @@ declare global {
   interface Window {
     livechat: {
       openClipEditor: () => Promise<void>;
-      getSettings: () => Promise<AppSettings>;
+      getSettings: () => Promise<AppSettings & { startupAvailable: boolean }>;
       getVersion: () => Promise<string>;
       getState: () => Promise<AppState>;
       getDisplays: () => Promise<Array<{ id: number; label: string; primary: boolean }>>;
@@ -109,11 +112,13 @@ declare global {
       getPresence: () => Promise<PresenceEntry[]>;
       onStatus: (callback: (status: OverlayStatus) => void) => () => void;
       onSettingsChanged: (callback: (settings: AppSettings) => void) => () => void;
-      onUpdateDownloaded: (callback: (info: { version: string; releaseNotes: string }) => void) => () => void;
+      getUpdateState: () => Promise<UpdateState>;
+      checkForUpdates: () => Promise<UpdateState>;
+      onUpdateState: (callback: (state: UpdateState) => void) => () => void;
       onPresence: (callback: (data: PresenceEntry[]) => void) => () => void;
       onUserJoined: (callback: (data: UserJoinedPayload) => void) => () => void;
       onUserLeft: (callback: (data: { id: string }) => void) => () => void;
-      installUpdate: () => Promise<void>;
+      installUpdate: (version: string) => Promise<UpdateState>;
       openExternal: (url: string) => Promise<void>;
       openLogs: () => Promise<void>;
       copyToClipboard: (text: string) => Promise<void>;

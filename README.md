@@ -22,6 +22,16 @@ Garde `LiveChatCCB-Clips.exe` dans un dossier fixe. Dans **Serveur**, coche **La
 
 **Démarrage minimisé** laisse Clips près de l’horloge. **Connexion automatique au démarrage** connecte l’overlay quand Clips s’ouvre. Ces deux réglages sont indépendants du lancement de Windows.
 
+### Mettre à jour Clips
+
+À partir de la version **1.3.6.6**, Clips consulte la dernière version publique de ce dépôt au lancement. Seules les informations de version sont récupérées à ce stade. Le token Discord reste sur ton PC pendant cette vérification.
+
+- **Plus tard** te laisse poursuivre ta session. Pour retrouver la proposition, ouvre **Accueil → Voir la mise à jour**.
+- **Mettre à jour et redémarrer** télécharge le fichier, vérifie sa taille et son empreinte SHA-256, puis redémarre Clips. L’overlay s’interrompt brièvement. Les réglages et le chemin du fichier restent identiques.
+- **Accueil → Vérifier les mises à jour** permet de relancer la recherche à tout moment.
+
+Tu utilises une version plus ancienne ? Télécharge une première fois le nouvel exécutable depuis [les versions GitHub](https://github.com/ZayroSs117/LiveChatCCB-Clips/releases/latest). Choisis **Quitter** sur l’icône de Clips près de l’horloge, puis remplace l’ancien fichier au même emplacement et relance-le.
+
 ## Préparer puis envoyer un extrait
 
 1. Dans **Paramètres de l’overlay**, clique sur **Créer un extrait YouTube** et colle un lien. Les liens courts, les Shorts et les liens déjà horodatés sont acceptés.
@@ -53,7 +63,7 @@ Si la commande reste en texte brut, efface-la avant l’envoi. Sélectionne la c
 - Le [lecteur YouTube](https://developers.google.com/youtube/player_parameters#start) peut démarrer près de l’image clé la plus proche. Les directs en cours et les vidéos qui refusent la lecture intégrée ne conviennent pas aux découpages précis.
 - Si YouTube affiche une erreur 5, tu peux encore modifier et copier tes temps. Clique sur **Charger** pour réessayer avec le même passage. La lecture peut aussi échouer dans l’overlay.
 - Dans OBS, utilise l’adresse locale affichée dans Clips. Pour revenir à la version classique, quitte Clips et relance ton raccourci habituel.
-- Les mises à jour de Clips se téléchargent sur [la page des versions](https://github.com/ZayroSs117/LiveChatCCB-Clips/releases). Cette édition ne remplace ni l’installation classique ni son raccourci.
+- La mise à jour concerne uniquement le fichier portable de Clips. L’application classique et son raccourci restent intacts.
 
 ## Code et crédits
 

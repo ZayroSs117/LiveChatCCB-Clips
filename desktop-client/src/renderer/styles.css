@@ -234,7 +234,7 @@ input, select { font-family: inherit; outline: none; }
   object-fit: contain;
 }
 
-.app-version { font-size: 11px; color: var(--muted); }
+.app-version { font-size: 12px; color: var(--muted); white-space: nowrap; }
 
 /* Home title */
 .top-bar-brand {
@@ -843,39 +843,83 @@ input, select { font-family: inherit; outline: none; }
    Update modal
 ══════════════════════════════════════════════════════════════════════════════ */
 
-.update-modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.75);
+.update-panel {
+  margin: 10px 0 4px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+#updateStatus, #updateModalStatus {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #cecece;
+  overflow-wrap: anywhere;
+}
+
+#updateStatus[data-status="current"] { color: var(--success); }
+#updateStatus[data-status="available"] { color: var(--cta); }
+#updateStatus[data-status="error"], #updateModalStatus[data-status="error"] { color: var(--danger); }
+
+.update-panel-actions {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 20px;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.update-panel-actions button {
+  flex: auto;
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 650;
+  border: 1px solid #404040;
+  border-radius: 10px;
+  color: var(--text);
+  background: #282828;
+}
+
+#showUpdateBtn { color: var(--deep); background: var(--cta); border-color: var(--cta); }
+.update-panel-actions button:not(:disabled):hover { filter: brightness(1.15); }
+.update-panel button:disabled, .update-modal button:disabled { opacity: .65; cursor: default; }
+
+.update-modal {
+  margin: auto;
+  width: min(410px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  border: 0;
+  border-radius: 20px;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.update-modal::backdrop {
+  background: rgba(0, 0, 0, 0.75);
 }
 
 .update-modal-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
-  padding: 24px;
-  width: 100%;
-  max-width: 380px;
+  padding: 22px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
 .update-modal-header { display: flex; flex-direction: column; gap: 4px; }
-.update-modal-label  { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.05em; }
+.update-modal-label  { font-size: 13px; color: var(--cta); font-weight: 700; }
 .update-modal-header h2 { font-size: 22px; font-weight: 800; }
+#updateModalSize { color: #bcbcbc; font-size: 13px; }
 
 .update-modal-notes {
   font-size: 13px;
-  color: var(--muted);
+  color: #d7d7d7;
   line-height: 1.6;
   max-height: 180px;
   overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 12px 16px;
   background: var(--deep);
   border-radius: 12px;
@@ -884,6 +928,10 @@ input, select { font-family: inherit; outline: none; }
 
 .update-modal-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   justify-content: flex-end;
 }
+
+.update-modal-actions button { padding: 13px 15px; flex: 1 0 auto; }
+.update-modal-actions .btn-ghost { color: #e2e2e2; border-color: #494949; }

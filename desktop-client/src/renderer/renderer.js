@@ -333,7 +333,7 @@ async function refreshUi() {
     ? 'Garde le fichier portable au même emplacement après avoir enregistré.'
     : 'Disponible avec la version portable de Clips pour Windows.';
 
-  if (elements.appVersion) elements.appVersion.textContent = `v${version}`;
+  if (elements.appVersion) elements.appVersion.textContent = 'v' + version.replace('-clips.', '.');
 
   syncBaseSettingsToElements(settings);
   if (elements.localServerPort) elements.localServerPort.value = String(settings.localServerPort ?? 3001);
@@ -708,36 +708,124 @@ function bindEvents() {
   }
 }
 
-// ── Update modal ───────────────────────────────────────────────────────────────
+// ── GitHub updates ────────────────────────────────────────────────────────────
 
-function stripHtml(html) {
-  const div = document.createElement('div');
-  div.innerHTML = html;
-  return (div.textContent ?? div.innerText ?? '').trim();
-}
+function setupUpdates() {
+  const check = document.getElementById('checkUpdatesBtn');
+  const show = document.getElementById('showUpdateBtn');
+  const statusLine = document.getElementById('updateStatus');
+  const modal = document.getElementById('updateModal');
+  const title = document.getElementById('updateModalTitle');
+  const size = document.getElementById('updateModalSize');
+  const notes = document.getElementById('updateModalNotes');
+  const message = document.getElementById('updateModalStatus');
+  const later = document.getElementById('updateModalClose');
+  const confirm = document.getElementById('updateModalInstall');
+  let update = { status: 'idle' };
+  let dismissedVersion;
+  let revision = 0;
 
-function showUpdateModal(version, releaseNotes) {
-  const modal      = document.getElementById('updateModal');
-  const title      = document.getElementById('updateModalTitle');
-  const notes      = document.getElementById('updateModalNotes');
-  const closeBtn   = document.getElementById('updateModalClose');
-  const installBtn = document.getElementById('updateModalInstall');
+  function offerUpdate() {
+    // A check may finish while Clips is hidden in the Windows tray.
+    if (update.status === 'available' && update.version !== dismissedVersion &&
+        !modal.open && !document.hidden && document.hasFocus()) modal.showModal();
+  }
 
-  if (!modal || !title || !notes || !closeBtn || !installBtn) return;
+  function render(next) {
+    update = next;
+    revision++;
+    const { status, version } = next;
+    const available = status === 'available' && Boolean(version);
+    const busy = status === 'downloading' || status === 'installing';
+    const texts = {
+      idle: 'Recherche automatique au démarrage.',
+      checking: 'Recherche sur GitHub…',
+      current: 'Clips est à jour.',
+      available: `La version ${version} est disponible.`,
+      downloading: 'Téléchargement et vérification du fichier…',
+      installing: 'Installation et redémarrage de Clips…',
+      error: next.message || 'Impossible de terminer la mise à jour.',
+      unsupported: next.message || 'La mise à jour nécessite la version portable pour Windows.',
+    };
+    statusLine.dataset.status = status;
+    statusLine.textContent = texts[status];
+    check.disabled = busy || status === 'checking' || status === 'unsupported';
+    check.textContent = status === 'error' ? 'Réessayer' : 'Vérifier les mises à jour';
+    show.classList.toggle('hidden', !available);
 
-  title.textContent = `v${version}`;
-  notes.textContent = releaseNotes ? stripHtml(releaseNotes) : '';
-  modal.classList.remove('hidden');
+    if (available) {
+      title.textContent = `Version ${version} disponible`;
+      size.textContent = next.size ? `Téléchargement de ${(next.size / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo` : '';
+      // GitHub release text must never be interpreted as HTML.
+      notes.textContent = (next.notes || '').trim();
+      notes.scrollTop = 0;
+    } else if (status === 'error' || status === 'checking') {
+      title.textContent = status === 'error' ? 'Mise à jour interrompue' : 'Vérification en cours';
+    } else if (busy) {
+      title.textContent = status === 'downloading' ? 'Téléchargement en cours' : 'Installation en cours';
+    } else if (modal.open) {
+      modal.close();
+    }
 
-  const dismiss = () => modal.classList.add('hidden');
-  closeBtn.addEventListener('click', dismiss, { once: true });
-  installBtn.addEventListener('click', () => { dismiss(); window.livechat.installUpdate(); }, { once: true });
-  modal.addEventListener('click', e => { if (e.target === modal) dismiss(); }, { once: true });
+    size.hidden = !available || !size.textContent;
+    notes.hidden = !available || !notes.textContent;
+    message.dataset.status = status;
+    message.textContent = available
+      ? 'Après confirmation, Clips téléchargera la mise à jour depuis GitHub et redémarrera. L’overlay sera brièvement interrompu.'
+      : texts[status];
+    later.disabled = busy;
+    confirm.disabled = !available && status !== 'error';
+    confirm.textContent = status === 'error' ? 'Réessayer'
+      : busy || status === 'checking' ? 'En cours…' : 'Mettre à jour et redémarrer';
+    offerUpdate();
+  }
+
+  async function request(operation, pending) {
+    // Events can arrive before an IPC call returns. Ignore older snapshots.
+    const start = revision;
+    try {
+      const result = await operation();
+      if (start === revision || update.status === pending) render(result);
+    } catch {
+      if (start === revision || update.status === pending) {
+        render({ status: 'error', message: 'La mise à jour a échoué. Vérifie ta connexion et réessaie.' });
+      }
+    }
+  }
+
+  function checkNow() {
+    dismissedVersion = undefined;
+    render({ status: 'checking' });
+    request(() => window.livechat.checkForUpdates(), 'checking');
+  }
+
+  check.addEventListener('click', checkNow);
+  show.addEventListener('click', () => {
+    dismissedVersion = undefined;
+    if (update.status === 'available' && !modal.open) modal.showModal();
+  });
+  function dismiss() {
+    if (later.disabled) return;
+    dismissedVersion = update.version;
+    modal.close();
+  }
+  later.addEventListener('click', dismiss);
+  modal.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+  confirm.addEventListener('click', () => {
+    if (update.status === 'error') return checkNow();
+    if (!modal.open || update.status !== 'available' || !update.version) return;
+    const version = update.version;
+    render({ status: 'downloading' });
+    request(() => window.livechat.installUpdate(version), 'downloading');
+  });
+  window.addEventListener('focus', offerUpdate);
+  document.addEventListener('visibilitychange', offerUpdate);
+  window.livechat.onUpdateState(render);
+  request(() => window.livechat.getUpdateState());
 }
 
 // ── IPC listeners ──────────────────────────────────────────────────────────────
 
-window.livechat.onUpdateDownloaded(info => showUpdateModal(info.version, info.releaseNotes ?? ''));
 window.livechat.onStatus(status => renderStatus(status));
 window.livechat.onObsUrlChanged(url => setObsUrl(url));
 
@@ -794,6 +882,7 @@ window.livechat.onSettingsChanged(settings => {
 // ── Bootstrap ──────────────────────────────────────────────────────────────────
 
 bindEvents();
+setupUpdates();
 setupPresenceListeners();
 applyServerState();
 

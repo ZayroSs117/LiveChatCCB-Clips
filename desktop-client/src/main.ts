@@ -14,6 +14,10 @@ import {
 } from 'electron';
 import { openClipEditor } from './clip-editor';
 import { windowsStartup } from './windows-startup';
+import { checkForUpdate } from './github-updates';
+import { createUpdateManager } from './update-manager';
+import { acknowledgeRestart, prepareUpdate } from './portable-update';
+import { pathToFileURL } from 'node:url';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
@@ -53,6 +57,16 @@ let statusType: OverlayStatusType = 'idle';
 let statusMessage = 'Prêt';
 let settings = { ...DEFAULT_SETTINGS };
 const startup = windowsStartup(app, process.platform, process.env.PORTABLE_EXECUTABLE_FILE);
+const launcher = startup ? process.env.PORTABLE_EXECUTABLE_FILE : undefined;
+const controlFile = path.join(__dirname, 'renderer', 'index.html');
+const updates = createUpdateManager(Boolean(launcher), {
+  check: () => checkForUpdate(app.getVersion()),
+  prepare: release => prepareUpdate(release, launcher!, app.getPath('userData'), app.commandLine.hasSwitch('user-data-dir')),
+  notify: state => {
+    if (controlWindow && !controlWindow.isDestroyed()) controlWindow.webContents.send('update:state', state);
+  },
+  quit: () => setImmediate(() => app.quit()),
+});
 let isLocalServerRunning = false;
 // HTTP status of the last overlay page load: did-finish-load also fires on 429/502 error pages.
 let overlayHttpStatus = 0;
@@ -271,8 +285,13 @@ function createControlWindow() {
     },
   });
 
-  controlWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  controlWindow.webContents.once('did-finish-load', () => log.info('control window ready'));
+  controlWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  controlWindow.webContents.on('will-navigate', event => event.preventDefault());
+  controlWindow.webContents.once('did-finish-load', () => {
+    log.info('control window ready');
+    if (launcher) void acknowledgeRestart(launcher).catch(() => log.warn('update: restart confirmation failed'));
+  });
+  controlWindow.loadFile(controlFile);
 
   controlWindow.once('ready-to-show', () => {
     if (!settings.startMinimized) {
@@ -466,6 +485,26 @@ async function connectOverlay() {
 }
 
 function registerIpc() {
+  const checkCaller = (event: Electron.IpcMainInvokeEvent) => {
+    if (!controlWindow || event.sender !== controlWindow.webContents ||
+        event.senderFrame !== controlWindow.webContents.mainFrame ||
+        event.senderFrame.url !== pathToFileURL(controlFile).href) {
+      throw new Error('Fenêtre de contrôle requise.');
+    }
+  };
+  ipcMain.handle('update:state', event => {
+    checkCaller(event);
+    return updates.get();
+  });
+  ipcMain.handle('update:check', event => {
+    checkCaller(event);
+    return updates.check();
+  });
+  ipcMain.handle('update:install', (event, version: unknown) => {
+    checkCaller(event);
+    if (!controlWindow?.isVisible() || controlWindow.isMinimized()) return updates.get();
+    return updates.confirm(version);
+  });
   ipcMain.handle('app:get-settings', async () => ({ ...settings, startupAvailable: Boolean(startup) }));
 
   ipcMain.handle('app:get-version', () => app.getVersion());
@@ -727,6 +766,7 @@ async function bootstrap() {
   });
   createControlWindow();
   createTray();
+  void updates.check();
   updateStatus('idle', statusMessage);
 
   if (settings.autoConnect && settings.guildId) {
