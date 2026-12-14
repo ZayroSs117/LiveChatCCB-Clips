@@ -34,12 +34,12 @@ La version installée consulte la dernière version publique de ce dépôt au la
 - **Mettre à jour et redémarrer** télécharge l’installateur, vérifie sa taille et son empreinte SHA-256, puis installe la nouvelle version et relance Clips. L’overlay s’interrompt brièvement.
 - **Accueil → Vérifier les mises à jour** permet de relancer la recherche à tout moment.
 
-### Si le jeu passe au noir
+### Si des bordures apparaissent ou si le jeu passe au noir
 
-Depuis la version **1.3.6.7**, la fenêtre de l’overlay reste cachée entre les messages. Elle occupe une zone limitée autour du contenu, même si tu choisis une taille très grande.
+Depuis la version **1.3.6.8**, Clips applique automatiquement le réglage `--disable-gpu-compositing` sous Windows. Tu peux lancer Clips depuis le menu Démarrer, sans commande PowerShell ni raccourci spécial. La carte graphique reste disponible pour le décodage vidéo.
 
-1. Dans **Paramètres de l’overlay**, clique sur **Paysage** pour essayer une image locale. Clique une deuxième fois pour arrêter le test.
-2. Si le jeu passe encore au noir, dans **Configuration serveur**, coche **Mode de compatibilité graphique** et clique sur **Enregistrer**.
+1. Essaie plusieurs messages. Dans **Paramètres de l’overlay**, clique sur **Paysage** pour essayer une image locale. Clique une deuxième fois pour arrêter le test.
+2. Si le problème persiste, dans **Configuration serveur**, coche **Mode de compatibilité graphique** et clique sur **Enregistrer**.
 3. Fais un clic droit sur l’icône de Clips près de l’horloge, choisis **Quitter**, puis relance Clips. Refais le test **Paysage**.
 
 Ce mode désactive l’accélération graphique pour Clips uniquement. Il peut augmenter l’utilisation du processeur. Pour revenir au rendu habituel, décoche la case, enregistre et relance Clips.

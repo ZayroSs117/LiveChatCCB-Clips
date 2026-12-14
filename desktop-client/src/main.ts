@@ -94,6 +94,12 @@ function useSoftwareRendering(): boolean {
   }
 }
 
+// On Windows, GPU composition can leave opaque borders around the transparent
+// overlay. Keep video decoding available unless the user chose full software rendering.
+const compositingSwitch = 'disable-gpu-compositing';
+if (process.platform === 'win32' && !app.commandLine.hasSwitch(compositingSwitch)) {
+  app.commandLine.appendSwitch(compositingSwitch);
+}
 const softwareRendering = useSoftwareRendering();
 if (softwareRendering) app.disableHardwareAcceleration();
 
@@ -822,7 +828,9 @@ async function bootstrap() {
       ` backend=${settings.backendUrl} guild=${settings.guildId || 'none'} token=${settings.clientToken ? 'set' : 'missing'}`,
   );
   registerIpc();
-  log.info(`overlay rendering=${softwareRendering ? 'software' : 'default'}`);
+  const rendering = softwareRendering ? 'software' :
+    app.commandLine.hasSwitch(compositingSwitch) ? 'software-compositing' : 'default';
+  log.info(`overlay rendering=${rendering}`);
   screen.on('display-metrics-changed', applyOverlayPlacement);
   screen.on('display-added', applyOverlayPlacement);
   screen.on('display-removed', applyOverlayPlacement);
